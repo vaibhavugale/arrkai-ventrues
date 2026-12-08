@@ -68,6 +68,15 @@ export type EmbeddingStatus =
   | "COMPLETED"
   | "FAILED";
 export type ProductSortBy = "newest" | "price_asc" | "price_desc";
+export type AuctionStatus =
+  | "ACTIVE"
+  | "SOLD"
+  | "BOUGHT_NOW"
+  | "NO_SALE"
+  | "CANCELLED";
+export type PaymentMethod = "MOCK_CARD" | "MOCK_UPI";
+export type OrderType = "CART" | "BUY_NOW" | "AUCTION_WIN";
+export type OrderStatus = "PAID" | "FAILED" | "PENDING";
 
 export interface ProductImage {
   id: string;
@@ -97,6 +106,13 @@ export interface Product {
   embedding_updated_at?: string | null;
   is_deleted: boolean;
   images: ProductImage[];
+  auction_start_time?: string | null;
+  auction_end_time?: string | null;
+  auction_status?: AuctionStatus | null;
+  highest_bid?: string | null;
+  highest_bidder_id?: string | null;
+  winner_id?: string | null;
+  is_paid?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -111,6 +127,32 @@ export interface ListProductsParams {
   listing_type?: ListingType | "";
   status?: ProductStatus | "";
   sort_by?: ProductSortBy;
+}
+
+export interface AISearchParams {
+  query: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface AISearchFilters {
+  semantic_query: string;
+  category: string | null;
+  listing_type: string | null;
+  min_price: number | null;
+  max_price: number | null;
+  sort_by: string | null;
+}
+
+export interface AISearchResponse {
+  query: string;
+  filters: AISearchFilters;
+  search_mode: "semantic" | "keyword_fallback";
+  items: Product[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 export interface ProductImageSyncItem {
@@ -129,6 +171,8 @@ export interface CreateProductPayload {
   starting_price?: string | number | null;
   buy_now_price?: string | number | null;
   min_bid_increment?: string | number | null;
+  auction_start_time?: string | null;
+  auction_end_time?: string | null;
   stock: number;
   specifications?: Record<string, unknown>;
   image_ids?: string[];
@@ -163,3 +207,88 @@ export interface UpdateCategoryPayload {
   name: string;
   slug?: string;
 }
+
+export interface PlaceBidPayload {
+  amount: string;
+}
+
+export interface BidResponse {
+  id: string;
+  product_id: string;
+  bidder_id: string;
+  amount: string;
+  created_at: string;
+}
+
+export interface BidHistoryItem {
+  id: string;
+  product_id: string;
+  bidder_name: string;
+  amount: string;
+  created_at: string;
+}
+
+export interface BidHistoryResponse {
+  product_id: string;
+  auction_status: AuctionStatus | null;
+  highest_bid: string | null;
+  auction_end_time: string | null;
+  items: BidHistoryItem[];
+}
+
+export interface CartItem {
+  id: string;
+  product_id: string;
+  title: string;
+  primary_image_url: string | null;
+  unit_price: string;
+  quantity: number;
+  line_total: string;
+  available_stock: number;
+  listing_type: ListingType;
+}
+
+export interface CartResponse {
+  items: CartItem[];
+  subtotal: string;
+  total_items: number;
+}
+
+export interface AddToCartPayload {
+  product_id: string;
+  quantity: number;
+}
+
+export interface UpdateCartItemPayload {
+  quantity: number;
+}
+
+export interface CheckoutPayload {
+  payment_method: PaymentMethod;
+  simulate_failure?: boolean;
+}
+
+export interface OrderItem {
+  id: string;
+  product_id: string;
+  product_title: string;
+  quantity: number;
+  unit_price: string;
+  line_total: string;
+  created_at: string;
+}
+
+export interface OrderResponse {
+  id: string;
+  user_id: string;
+  won_product_id: string | null;
+  order_type: OrderType;
+  status: OrderStatus;
+  payment_method: PaymentMethod;
+  payment_reference: string;
+  total_amount: string;
+  items: OrderItem[];
+  created_at: string;
+}
+
+export type OrderListResponse = PaginatedResponse<OrderResponse>;

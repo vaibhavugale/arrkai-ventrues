@@ -99,6 +99,11 @@ export const baseApi = createApi({
     "ProductImages",
     "Categories",
     "Category",
+    "Bids",
+    "MyWins",
+    "Cart",
+    "Orders",
+    "Order",
   ],
   endpoints: () => ({}),
 });

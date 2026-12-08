@@ -1,8 +1,15 @@
 import { baseApi } from "@/store/api/baseApi";
 import type {
+  AISearchParams,
+  AISearchResponse,
+  BidHistoryResponse,
+  BidResponse,
+  CheckoutPayload,
   CreateProductPayload,
   ListProductsParams,
+  OrderResponse,
   PaginatedProductsResponse,
+  PlaceBidPayload,
   Product,
   ProductImage,
   UpdateProductPayload,
@@ -30,6 +37,24 @@ export const productsApi = baseApi.injectEndpoints({
         const qs = query.toString();
         return `/products${qs ? `?${qs}` : ""}`;
       },
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.items.map((p) => ({
+                type: "Product" as const,
+                id: p.id,
+              })),
+              "Products",
+            ]
+          : ["Products"],
+    }),
+
+    aiSearchProducts: builder.query<AISearchResponse, AISearchParams>({
+      query: ({ query, page = 1, page_size = 20 }) => ({
+        url: "/ai/search",
+        method: "POST",
+        body: { query, page, page_size },
+      }),
       providesTags: (result) =>
         result
           ? [
@@ -213,11 +238,69 @@ export const productsApi = baseApi.injectEndpoints({
         "Products",
       ],
     }),
+
+    getBidHistory: builder.query<BidHistoryResponse, string>({
+      query: (productId) => `/products/${encodeURIComponent(productId)}/bids`,
+      providesTags: (_res, _err, productId) => [
+        { type: "Bids", id: productId },
+      ],
+    }),
+
+    placeBid: builder.mutation<
+      BidResponse,
+      { productId: string; payload: PlaceBidPayload }
+    >({
+      query: ({ productId, payload }) => ({
+        url: `/products/${encodeURIComponent(productId)}/bids`,
+        method: "POST",
+        body: payload,
+      }),
+      invalidatesTags: (_res, _err, { productId }) => [
+        { type: "Bids", id: productId },
+        { type: "Product", id: productId },
+        "Products",
+      ],
+    }),
+
+    closeAuction: builder.mutation<Product, string>({
+      query: (productId) => ({
+        url: `/products/${encodeURIComponent(productId)}/close`,
+        method: "POST",
+      }),
+      invalidatesTags: (_res, _err, productId) => [
+        { type: "Product", id: productId },
+        { type: "Bids", id: productId },
+        "Products",
+        "MyWins",
+      ],
+    }),
+
+    getMyWins: builder.query<Product[], void>({
+      query: () => "/products/my-wins",
+      providesTags: ["MyWins"],
+    }),
+
+    payWonAuction: builder.mutation<
+      OrderResponse,
+      { productId: string; payload: CheckoutPayload }
+    >({
+      query: ({ productId, payload }) => ({
+        url: `/products/${encodeURIComponent(productId)}/pay`,
+        method: "POST",
+        body: payload,
+      }),
+      invalidatesTags: (_res, _err, { productId }) => [
+        "MyWins",
+        "Orders",
+        { type: "Product", id: productId },
+      ],
+    }),
   }),
 });
 
 export const {
   useListProductsQuery,
+  useAiSearchProductsQuery,
   useGetProductByIdQuery,
   useCreateProductMutation,
   useUpdateProductMutation,
@@ -229,5 +312,10 @@ export const {
   useReplaceProductImageMutation,
   useUpdateProductImageMetadataMutation,
   useDeleteProductImageMutation,
+  useGetBidHistoryQuery,
+  usePlaceBidMutation,
+  useCloseAuctionMutation,
+  useGetMyWinsQuery,
+  usePayWonAuctionMutation,
 } = productsApi;
 
