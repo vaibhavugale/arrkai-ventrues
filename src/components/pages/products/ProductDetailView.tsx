@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -67,6 +67,12 @@ export function ProductDetailView() {
     isLoading,
     error,
   } = useGetProductByIdQuery(productId, { skip: !productId });
+
+  useEffect(() => {
+    if (product?.title) {
+      document.title = product.title;
+    }
+  }, [product?.title]);
   const { data: categoriesData } = useListCategoriesQuery({
     page: 1,
     page_size: 100,

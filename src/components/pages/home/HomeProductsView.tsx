@@ -10,7 +10,6 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from "lucide-react";
 import {
@@ -214,7 +213,6 @@ export function HomeProductsView() {
     aiData,
     error,
     loading,
-    aiFilterChips,
     categoryNamesById,
     categoryOptions,
     hasActiveFilters,
@@ -270,8 +268,8 @@ export function HomeProductsView() {
             <TextInput
               type="text"
               role="searchbox"
-              aria-label="Search products with AI"
-              placeholder='Search products with AI (e.g. "gaming laptop under 1000")...'
+              aria-label="Search products"
+              placeholder="Search products..."
               value={filters.draftSearch}
               onChange={(e) => setDraftSearch(e.target.value)}
               className="pl-10 pr-9"
@@ -290,8 +288,8 @@ export function HomeProductsView() {
           <Button
             type="submit"
             variant="primary"
-            disabled={isAiSearchActive && loading}
-            leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+            disabled={loading}
+            leftIcon={<Search className="w-3.5 h-3.5" />}
           >
             Search
           </Button>
@@ -363,38 +361,29 @@ export function HomeProductsView() {
         </div>
       </Card>
 
-        {isAiSearchActive && aiData && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-surface-subtle/60 px-3.5 py-2 text-xs">
-            <Badge
-              variant={
-                aiData.search_mode === "semantic" ? "brand" : "neutral"
-              }
-            >
-              <Sparkles className="w-3 h-3 mr-1" />
-              {aiData.search_mode === "semantic"
-                ? "AI Semantic Search"
-                : "Keyword Fallback"}
-            </Badge>
-            {aiFilterChips.map((chip) => (
-              <Badge key={chip} variant="neutral">
-                {chip}
-              </Badge>
-            ))}
-          </div>
-        )}
-
         {error && (
           <Alert variant="error">
             {getRtkErrorMessage(error, "Failed to load products.")}
           </Alert>
         )}
 
-        {loading && !data ? (
-          <Card className="p-10 text-center text-[13.5px] text-ink-muted">
-            {isAiSearchActive
-              ? "Searching products with AI..."
-              : "Loading products..."}
-          </Card>
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <Card key={idx} className="overflow-hidden animate-pulse">
+                <div className="h-52 bg-surface-muted border-b border-edge" />
+                <div className="p-4 space-y-2.5">
+                  <div className="h-3 w-20 rounded bg-surface-muted" />
+                  <div className="h-4 w-3/4 rounded bg-surface-muted" />
+                  <div className="h-3 w-full rounded bg-surface-muted" />
+                </div>
+                <div className="px-4 py-3 border-t border-edge-subtle bg-surface-subtle/40 flex items-center justify-between">
+                  <div className="h-4 w-24 rounded bg-surface-muted" />
+                  <div className="h-8 w-16 rounded-lg bg-surface-muted" />
+                </div>
+              </Card>
+            ))}
+          </div>
         ) : !data || data.items.length === 0 ? (
           <Card className="p-10 text-center space-y-3">
             <p className="text-[13.5px] text-ink-muted">

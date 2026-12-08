@@ -1,9 +1,9 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { LISTING_LABELS } from "@/lib/productDisplay";
 import { useListCategoriesQuery } from "@/store/api/categoriesApi";
 import {
+  productsApi,
   useAiSearchProductsQuery,
   useListProductsQuery,
 } from "@/store/api/productsApi";
@@ -20,26 +20,10 @@ import {
   setHomeStatus,
 } from "@/store/slices/homeProductsSlice";
 import type {
-  AISearchFilters,
   ListingType,
   ProductSortBy,
   ProductStatus,
 } from "@/types/api";
-
-function buildAiFilterChips(aiFilters: AISearchFilters): string[] {
-  const chips: string[] = [];
-  if (aiFilters.category) chips.push(`Category: ${aiFilters.category}`);
-  if (aiFilters.listing_type) {
-    const label =
-      LISTING_LABELS[aiFilters.listing_type as ListingType] ??
-      aiFilters.listing_type;
-    chips.push(`Type: ${label}`);
-  }
-  if (aiFilters.min_price != null) chips.push(`Min: ${aiFilters.min_price}`);
-  if (aiFilters.max_price != null) chips.push(`Max: ${aiFilters.max_price}`);
-  if (aiFilters.sort_by) chips.push(`Sort: ${aiFilters.sort_by}`);
-  return chips;
-}
 
 /**
  * Encapsulates storefront product browsing, AI search, category lookup, and filter actions.
@@ -86,11 +70,6 @@ export function useStorefrontProducts() {
     ? aiQuery.isLoading || aiQuery.isFetching
     : listQuery.isLoading || listQuery.isFetching;
 
-  const aiFilterChips =
-    isAiSearchActive && aiQuery.data
-      ? buildAiFilterChips(aiQuery.data.filters)
-      : [];
-
   const categoryNamesById = new Map(
     (categoriesData?.items ?? []).map((cat) => [cat.id, cat.name]),
   );
@@ -112,6 +91,7 @@ export function useStorefrontProducts() {
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    dispatch(productsApi.util.invalidateTags(["Products"]));
     dispatch(setHomeSearch(filters.draftSearch));
   };
 
@@ -124,7 +104,6 @@ export function useStorefrontProducts() {
     aiData: aiQuery.data,
     error,
     loading,
-    aiFilterChips,
     categoryNamesById,
     categoryOptions,
     hasActiveFilters,

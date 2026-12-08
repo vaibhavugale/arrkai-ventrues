@@ -15,8 +15,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Admin Dashboard",
-  description: "Admin dashboard for authentication, users, and products",
+  title: {
+    default: "Explore Products",
+    template: "%s",
+  },
+  description: "E-commerce storefront, live auctions, and management dashboard",
 };
 
 function AppShellFallback() {

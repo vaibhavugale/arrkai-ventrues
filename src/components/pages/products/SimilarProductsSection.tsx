@@ -22,11 +22,6 @@ export function SimilarProductsSection({
     <section className="pt-4 border-t border-edge-subtle space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[18px] font-bold text-ink">Similar Products</h2>
-        <Badge variant="neutral">
-          {recommendations.strategy === "semantic"
-            ? "AI Recommended"
-            : "Same Category"}
-        </Badge>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
