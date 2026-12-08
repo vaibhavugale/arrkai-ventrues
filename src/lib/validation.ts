@@ -163,6 +163,39 @@ export const productSchema = Yup.object({
         ),
     otherwise: (schema) => schema.notRequired(),
   }),
+  auction_start_time: Yup.string().when("listing_type", {
+    is: (lt: string) => lt === "AUCTION" || lt === "AUCTION_WITH_BUY_NOW",
+    then: (schema) =>
+      schema
+        .required("Auction start time is required.")
+        .test("valid-date", "Invalid auction start time.", (v) => {
+          if (!v) return false;
+          return !Number.isNaN(new Date(v).getTime());
+        }),
+    otherwise: (schema) => schema.notRequired(),
+  }),
+  auction_end_time: Yup.string().when("listing_type", {
+    is: (lt: string) => lt === "AUCTION" || lt === "AUCTION_WITH_BUY_NOW",
+    then: (schema) =>
+      schema
+        .required("Auction end time is required.")
+        .test("valid-date", "Invalid auction end time.", (v) => {
+          if (!v) return false;
+          return !Number.isNaN(new Date(v).getTime());
+        })
+        .test(
+          "after-start",
+          "Auction end time must be after start time.",
+          function (v) {
+            if (!v || !this.parent.auction_start_time) return true;
+            const end = new Date(v).getTime();
+            const start = new Date(this.parent.auction_start_time).getTime();
+            if (Number.isNaN(end) || Number.isNaN(start)) return true;
+            return end > start;
+          },
+        ),
+    otherwise: (schema) => schema.notRequired(),
+  }),
   specificationsJson: Yup.string()
     .test(
       "valid-json-object",

@@ -44,7 +44,17 @@ interface ProductFormValues {
   starting_price: string;
   buy_now_price: string;
   min_bid_increment: string;
+  auction_start_time: string;
+  auction_end_time: string;
   specificationsJson: string;
+}
+
+function toDatetimeLocalValue(iso?: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 const LISTING_TYPE_OPTIONS: { label: string; value: ListingType }[] = [
@@ -72,15 +82,26 @@ function buildPricingPayload(
   | "starting_price"
   | "buy_now_price"
   | "min_bid_increment"
+  | "auction_start_time"
+  | "auction_end_time"
 > {
   if (values.listing_type === "FIXED_PRICE") {
     return { price: String(values.price ?? "").trim() };
   }
 
+  const auctionStart = values.auction_start_time
+    ? new Date(values.auction_start_time).toISOString()
+    : undefined;
+  const auctionEnd = values.auction_end_time
+    ? new Date(values.auction_end_time).toISOString()
+    : undefined;
+
   if (values.listing_type === "AUCTION") {
     return {
       starting_price: String(values.starting_price ?? "").trim(),
       min_bid_increment: String(values.min_bid_increment ?? "").trim(),
+      ...(auctionStart ? { auction_start_time: auctionStart } : {}),
+      ...(auctionEnd ? { auction_end_time: auctionEnd } : {}),
     };
   }
 
@@ -88,6 +109,8 @@ function buildPricingPayload(
     starting_price: String(values.starting_price ?? "").trim(),
     buy_now_price: String(values.buy_now_price ?? "").trim(),
     min_bid_increment: String(values.min_bid_increment ?? "").trim(),
+    ...(auctionStart ? { auction_start_time: auctionStart } : {}),
+    ...(auctionEnd ? { auction_end_time: auctionEnd } : {}),
   };
 }
 
@@ -104,6 +127,8 @@ function toInitialValues(product: Product | undefined): ProductFormValues {
       starting_price: "",
       buy_now_price: "",
       min_bid_increment: "",
+      auction_start_time: "",
+      auction_end_time: "",
       specificationsJson: "{}",
     };
   }
@@ -124,6 +149,8 @@ function toInitialValues(product: Product | undefined): ProductFormValues {
       product.min_bid_increment != null
         ? String(product.min_bid_increment)
         : "",
+    auction_start_time: toDatetimeLocalValue(product.auction_start_time),
+    auction_end_time: toDatetimeLocalValue(product.auction_end_time),
     specificationsJson: JSON.stringify(product.specifications ?? {}, null, 2),
   };
 }
@@ -192,7 +219,8 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
           description: String(values.description ?? "").trim(),
           category_id: String(values.category_id ?? "").trim(),
           listing_type: values.listing_type,
-          stock: Number(values.stock),
+          stock:
+            values.listing_type === "FIXED_PRICE" ? Number(values.stock) : 1,
           specifications,
           image_ids,
           ...buildPricingPayload(values),
@@ -254,6 +282,8 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
   const startingPriceError = getFormikFieldError(formik, "starting_price");
   const minBidError = getFormikFieldError(formik, "min_bid_increment");
   const buyNowError = getFormikFieldError(formik, "buy_now_price");
+  const auctionStartError = getFormikFieldError(formik, "auction_start_time");
+  const auctionEndError = getFormikFieldError(formik, "auction_end_time");
   const specsError = getFormikFieldError(formik, "specificationsJson");
 
   const validationErrors = Object.values(formik.errors).filter(
@@ -543,6 +573,38 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
                         />
                       </FormField>
                     )}
+
+                    <FormField
+                      id="product-auction-start"
+                      label="Auction start time"
+                      error={auctionStartError}
+                    >
+                      <TextInput
+                        id="product-auction-start"
+                        name="auction_start_time"
+                        type="datetime-local"
+                        value={formik.values.auction_start_time}
+                        onChange={formik.handleChange}
+                        onBlur={formik.handleBlur}
+                        hasError={Boolean(auctionStartError)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      id="product-auction-end"
+                      label="Auction end time"
+                      error={auctionEndError}
+                    >
+                      <TextInput
+                        id="product-auction-end"
+                        name="auction_end_time"
+                        type="datetime-local"
+                        value={formik.values.auction_end_time}
+                        onChange={formik.handleChange}
+                        onBlur={formik.handleBlur}
+                        hasError={Boolean(auctionEndError)}
+                      />
+                    </FormField>
                   </>
                 )}
 
