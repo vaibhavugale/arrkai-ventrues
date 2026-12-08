@@ -38,9 +38,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const isNonBuyerOnBuyerRoute = isBuyerOnlyRoute && user?.role !== "BUYER";
 
   const isBuyerRestrictedRoute =
-    pathname.startsWith("/dashboard") &&
-    user?.role === "BUYER" &&
-    !pathname.startsWith("/dashboard/profile");
+    pathname.startsWith("/dashboard") && user?.role === "BUYER";
 
   const restrictedHeading = isNonBuyerOnBuyerRoute
     ? "Buyer Account Required"

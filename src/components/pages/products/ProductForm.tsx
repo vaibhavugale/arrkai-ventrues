@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormik } from "formik";
 import { Save } from "lucide-react";
+import { SpecificationsEditor } from "@/components/pages/products/SpecificationsEditor";
 import {
   Alert,
   Breadcrumb,
@@ -628,20 +629,16 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
 
                 <FormField
                   id="product-specifications"
-                  label="Specifications (optional, JSON object)"
+                  label="Specifications (optional)"
                   error={specsError}
                   className="md:col-span-2"
                 >
-                  <Textarea
-                    id="product-specifications"
-                    name="specificationsJson"
-                    rows={4}
-                    className="font-mono text-xs"
-                    placeholder='{"storage": "512GB", "color": "Titanium Black"}'
+                  <SpecificationsEditor
+                    key={loadedProduct?.id ?? "new-product-specs"}
                     value={formik.values.specificationsJson}
-                    onChange={formik.handleChange}
-                    onBlur={formik.handleBlur}
-                    hasError={Boolean(specsError)}
+                    onChange={(nextJson) =>
+                      void formik.setFieldValue("specificationsJson", nextJson)
+                    }
                   />
                 </FormField>
               </div>
