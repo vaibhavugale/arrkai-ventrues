@@ -1,48 +1,35 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ImagePlus,
-  RefreshCw,
-  Star,
-  Trash2,
-} from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { ImagePlus, RefreshCw, Star, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, Card, CardTitle } from "@/components/ui";
 import { validateProductImageFile } from "@/lib/validation";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
 import {
-  useDeleteProductImageMutation,
-  useListProductImagesQuery,
+  useDeleteStagedProductImageMutation,
   useReplaceProductImageMutation,
   useUpdateProductImageMetadataMutation,
-  useUploadProductImageMutation,
+  useUploadStagedProductImageMutation,
 } from "@/store/api/productsApi";
 import type { ProductImage } from "@/types/api";
 
-export interface QueuedProductImage {
-  id: string;
-  file: File;
-  previewUrl: string;
-  isPrimary: boolean;
-}
-
 export interface ProductImagesSectionProps {
   productId?: string;
-  fallbackImages?: ProductImage[];
-  queuedImages: QueuedProductImage[];
-  onQueuedImagesChange: (images: QueuedProductImage[]) => void;
+  images: ProductImage[];
+  stagedImageIds: string[];
+  onImagesChange: (images: ProductImage[], nextStagedIds: string[]) => void;
+  onUploadingChange?: (uploading: boolean) => void;
 }
 
 /**
- * Manages local queued image files during creation and Cloudinary images via RTK Query during editing.
+ * Uploads selected files immediately via POST /product-images/upload and manages image_ids for product save.
  */
 export function ProductImagesSection({
   productId,
-  fallbackImages = [],
-  queuedImages,
-  onQueuedImagesChange,
+  images,
+  stagedImageIds,
+  onImagesChange,
+  onUploadingChange,
 }: ProductImagesSectionProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -50,16 +37,17 @@ export function ProductImagesSection({
   const [busyImageId, setBusyImageId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: fetchedImages } = useListProductImagesQuery(productId ?? "", {
-    skip: !productId,
-  });
-  const [uploadImage, { isLoading: uploading }] =
-    useUploadProductImageMutation();
-  const [replaceImage] = useReplaceProductImageMutation();
-  const [updateMetadata] = useUpdateProductImageMetadataMutation();
-  const [deleteImage] = useDeleteProductImageMutation();
+  const [uploadStagedImage, { isLoading: uploading }] =
+    useUploadStagedProductImageMutation();
+  const [deleteStagedImage] = useDeleteStagedProductImageMutation();
+  const [replaceAttachedImage] = useReplaceProductImageMutation();
+  const [updateAttachedMetadata] = useUpdateProductImageMetadataMutation();
 
-  const existingImages = fetchedImages ?? fallbackImages;
+  useEffect(() => {
+    onUploadingChange?.(uploading);
+  }, [uploading, onUploadingChange]);
+
+  const stagedSet = new Set(stagedImageIds);
 
   const handleFilePick = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -75,114 +63,64 @@ export function ProductImagesSection({
       }
     }
 
-    if (productId) {
-      try {
-        const baseOrder = existingImages.length;
-        for (let i = 0; i < files.length; i++) {
-          await uploadImage({
-            productId,
-            file: files[i],
-            displayOrder: baseOrder + i,
-            isPrimary: baseOrder === 0 && i === 0,
-          }).unwrap();
-        }
-      } catch (err) {
-        setError(getRtkErrorMessage(err, "Failed to upload image."));
-      }
-      return;
-    }
+    let nextImages = [...images];
+    let nextStaged = [...stagedImageIds];
 
-    const hasPrimary = queuedImages.some((img) => img.isPrimary);
-    const additions: QueuedProductImage[] = files.map((file, idx) => ({
-      id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
-      isPrimary: !hasPrimary && idx === 0,
-    }));
-    onQueuedImagesChange([...queuedImages, ...additions]);
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const hasPrimary = nextImages.some((img) => img.is_primary);
+        const uploaded = await uploadStagedImage({
+          file: files[i],
+          displayOrder: nextImages.length,
+          isPrimary: !hasPrimary,
+        }).unwrap();
+        nextImages = [...nextImages, uploaded];
+        nextStaged = [...nextStaged, uploaded.id];
+      }
+      onImagesChange(nextImages, nextStaged);
+    } catch (err) {
+      onImagesChange(nextImages, nextStaged);
+      setError(getRtkErrorMessage(err, "Failed to upload image."));
+    }
   };
 
-  const handleSetQueuedPrimary = (id: string) => {
-    onQueuedImagesChange(
-      queuedImages.map((img) => ({ ...img, isPrimary: img.id === id })),
+  const handleRemoveImage = async (img: ProductImage) => {
+    setError(null);
+    if (stagedSet.has(img.id)) {
+      setBusyImageId(img.id);
+      try {
+        await deleteStagedImage(img.id).unwrap();
+      } catch (err) {
+        setError(getRtkErrorMessage(err, "Failed to remove uploaded image."));
+        setBusyImageId(null);
+        return;
+      } finally {
+        setBusyImageId(null);
+      }
+    }
+
+    onImagesChange(
+      images.filter((item) => item.id !== img.id),
+      stagedImageIds.filter((id) => id !== img.id),
     );
   };
 
-  const handleMoveQueued = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= queuedImages.length) return;
-    const next = [...queuedImages];
-    const [item] = next.splice(index, 1);
-    next.splice(target, 0, item);
-    onQueuedImagesChange(next);
-  };
-
-  const handleRemoveQueued = (id: string) => {
-    const removed = queuedImages.find((img) => img.id === id);
-    if (removed) URL.revokeObjectURL(removed.previewUrl);
-    const remaining = queuedImages.filter((img) => img.id !== id);
-    if (
-      removed?.isPrimary &&
-      remaining.length > 0 &&
-      !remaining.some((img) => img.isPrimary)
-    ) {
-      remaining[0] = { ...remaining[0], isPrimary: true };
-    }
-    onQueuedImagesChange(remaining);
-  };
-
-  const handleSetExistingPrimary = async (imageId: string) => {
-    if (!productId) return;
+  const handleSetPrimary = async (imageId: string) => {
+    if (!productId || stagedSet.has(imageId)) return;
     setError(null);
     setBusyImageId(imageId);
     try {
-      await updateMetadata({
+      await updateAttachedMetadata({
         productId,
         imageId,
         payload: { is_primary: true },
       }).unwrap();
+      onImagesChange(
+        images.map((img) => ({ ...img, is_primary: img.id === imageId })),
+        stagedImageIds,
+      );
     } catch (err) {
       setError(getRtkErrorMessage(err, "Failed to update primary image."));
-    } finally {
-      setBusyImageId(null);
-    }
-  };
-
-  const handleMoveExisting = async (index: number, direction: -1 | 1) => {
-    if (!productId) return;
-    const target = index + direction;
-    if (target < 0 || target >= existingImages.length) return;
-
-    const current = existingImages[index];
-    const swapped = existingImages[target];
-    setError(null);
-    setBusyImageId(current.id);
-    try {
-      await updateMetadata({
-        productId,
-        imageId: current.id,
-        payload: { display_order: target },
-      }).unwrap();
-      await updateMetadata({
-        productId,
-        imageId: swapped.id,
-        payload: { display_order: index },
-      }).unwrap();
-    } catch (err) {
-      setError(getRtkErrorMessage(err, "Failed to reorder images."));
-    } finally {
-      setBusyImageId(null);
-    }
-  };
-
-  const handleDeleteExisting = async (imageId: string) => {
-    if (!productId) return;
-    setError(null);
-    setBusyImageId(imageId);
-    try {
-      await deleteImage({ productId, imageId }).unwrap();
-    } catch (err) {
-      setError(getRtkErrorMessage(err, "Failed to delete image."));
     } finally {
       setBusyImageId(null);
     }
@@ -205,7 +143,15 @@ export function ProductImagesSection({
     setError(null);
     setBusyImageId(targetId);
     try {
-      await replaceImage({ productId, imageId: targetId, file }).unwrap();
+      const updated = await replaceAttachedImage({
+        productId,
+        imageId: targetId,
+        file,
+      }).unwrap();
+      onImagesChange(
+        images.map((img) => (img.id === targetId ? updated : img)),
+        stagedImageIds,
+      );
     } catch (err) {
       setError(getRtkErrorMessage(err, "Failed to replace image."));
     } finally {
@@ -213,16 +159,14 @@ export function ProductImagesSection({
     }
   };
 
-  const totalCount = productId ? existingImages.length : queuedImages.length;
-
   return (
     <Card className="mt-5 px-7 py-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <CardTitle>Product Images</CardTitle>
           <p className="text-[12.5px] text-ink-muted mt-0.5">
-            JPEG, PNG, WebP, GIF, or AVIF (max 10 MB each). At most one image
-            can be primary.
+            JPEG, PNG, WebP, GIF, or AVIF (max 10 MB each). Images upload
+            immediately on selection and attach on save.
           </p>
         </div>
 
@@ -255,15 +199,16 @@ export function ProductImagesSection({
 
       {error && <Alert variant="error">{error}</Alert>}
 
-      {totalCount === 0 ? (
+      {images.length === 0 ? (
         <div className="rounded-xl border border-dashed border-edge-input bg-surface-subtle p-6 text-center text-[13px] text-ink-muted">
-          No images selected yet. Click <strong>Add Images</strong> to attach
+          No images uploaded yet. Click <strong>Add Images</strong> to upload
           product photos.
         </div>
-      ) : productId ? (
+      ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {existingImages.map((img, index) => {
+          {images.map((img, index) => {
             const busy = busyImageId === img.id;
+            const isStaged = stagedSet.has(img.id);
             return (
               <div
                 key={img.id}
@@ -287,59 +232,45 @@ export function ProductImagesSection({
                 </div>
 
                 <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={busy || index === 0}
-                      onClick={() => void handleMoveExisting(index, -1)}
-                      aria-label="Move image earlier"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={busy || index === existingImages.length - 1}
-                      onClick={() => void handleMoveExisting(index, 1)}
-                      aria-label="Move image later"
-                    >
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
+                  <span className="text-[11.5px] text-ink-muted font-mono">
+                    #{index + 1}
+                    {isStaged ? " · staged" : ""}
+                  </span>
 
                   <div className="flex items-center gap-1">
-                    {!img.is_primary && (
+                    {productId && !isStaged && !img.is_primary && (
                       <Button
                         variant="ghost"
                         size="sm"
                         disabled={busy}
-                        onClick={() => void handleSetExistingPrimary(img.id)}
+                        onClick={() => void handleSetPrimary(img.id)}
                         leftIcon={<Star className="w-3.5 h-3.5" />}
                       >
                         Primary
+                      </Button>
+                    )}
+                    {productId && !isStaged && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setReplacingImageId(img.id);
+                          replaceInputRef.current?.click();
+                        }}
+                        aria-label="Replace image file"
+                        title="Replace image file"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
                       </Button>
                     )}
                     <Button
                       variant="ghost"
                       size="icon-sm"
                       disabled={busy}
-                      onClick={() => {
-                        setReplacingImageId(img.id);
-                        replaceInputRef.current?.click();
-                      }}
-                      aria-label="Replace image file"
-                      title="Replace image file"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      disabled={busy}
-                      onClick={() => void handleDeleteExisting(img.id)}
-                      aria-label="Delete image"
-                      title="Delete image"
+                      onClick={() => void handleRemoveImage(img)}
+                      aria-label="Remove image"
+                      title="Remove image"
                       className="text-danger-text"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -350,79 +281,7 @@ export function ProductImagesSection({
             );
           })}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {queuedImages.map((img, index) => (
-            <div
-              key={img.id}
-              className="rounded-xl border border-edge bg-surface-subtle p-3 space-y-2.5"
-            >
-              <div className="relative h-40 rounded-lg overflow-hidden bg-surface border border-edge">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={img.previewUrl}
-                  alt={img.file.name}
-                  className="w-full h-full object-cover"
-                />
-                {img.isPrimary && (
-                  <Badge
-                    variant="brand"
-                    className="absolute top-2 left-2 bg-surface"
-                  >
-                    Primary
-                  </Badge>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={index === 0}
-                    onClick={() => handleMoveQueued(index, -1)}
-                    aria-label="Move image earlier"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={index === queuedImages.length - 1}
-                    onClick={() => handleMoveQueued(index, 1)}
-                    aria-label="Move image later"
-                  >
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  {!img.isPrimary && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleSetQueuedPrimary(img.id)}
-                      leftIcon={<Star className="w-3.5 h-3.5" />}
-                    >
-                      Primary
-                    </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => handleRemoveQueued(img.id)}
-                    aria-label="Remove image"
-                    className="text-danger-text"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
       )}
     </Card>
   );
 }
-

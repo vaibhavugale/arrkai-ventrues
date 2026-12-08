@@ -14,6 +14,7 @@ import {
   TextInput,
   type BadgeVariant,
 } from "@/components/ui";
+import { useListCategoriesQuery } from "@/store/api/categoriesApi";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
 import {
   useDeleteProductMutation,
@@ -81,6 +82,7 @@ export function ProductsView() {
 
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [listingFilter, setListingFilter] = useState<ListingType | "">("");
   const [statusFilter, setStatusFilter] = useState<ProductStatus | "">("");
   const [sortBy, setSortBy] = useState<ProductSortBy>("newest");
@@ -88,14 +90,32 @@ export function ProductsView() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const { data: categoriesData } = useListCategoriesQuery({
+    page: 1,
+    page_size: 100,
+  });
+
   const { data, isLoading, isFetching, error, refetch } = useListProductsQuery({
     page,
     page_size: PAGE_SIZE,
     search: appliedSearch,
+    category_id: categoryFilter,
     listing_type: listingFilter,
     status: statusFilter,
     sort_by: sortBy,
   });
+
+  const categoryFilterOptions = [
+    { label: "All Categories", value: "" },
+    ...(categoriesData?.items ?? []).map((cat) => ({
+      label: cat.name,
+      value: cat.id,
+    })),
+  ];
+
+  const categoryNamesById = new Map(
+    (categoriesData?.items ?? []).map((cat) => [cat.id, cat.name]),
+  );
 
   const [deleteProduct] = useDeleteProductMutation();
 
@@ -162,20 +182,37 @@ export function ProductsView() {
               setPage(1);
               setAppliedSearch(search);
             }}
-            className="grid grid-cols-1 md:grid-cols-12 gap-3"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-3"
           >
-            <div className="md:col-span-4 relative">
-              <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <TextInput
-                type="search"
-                placeholder="Search title or description..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
+            <div className="lg:col-span-4 flex gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <TextInput
+                  type="search"
+                  placeholder="Search title or description..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+              <Button type="submit" variant="secondary">
+                Search
+              </Button>
+            </div>
+
+            <div className="lg:col-span-2">
+              <Select
+                aria-label="Filter by category"
+                options={categoryFilterOptions}
+                value={categoryFilter}
+                onChange={(e) => {
+                  setPage(1);
+                  setCategoryFilter(e.target.value);
+                }}
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <Select
                 aria-label="Filter by listing type"
                 options={LISTING_FILTER_OPTIONS}
@@ -187,7 +224,7 @@ export function ProductsView() {
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <Select
                 aria-label="Filter by status"
                 options={STATUS_FILTER_OPTIONS}
@@ -199,7 +236,7 @@ export function ProductsView() {
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <Select
                 aria-label="Sort products"
                 options={SORT_OPTIONS}
@@ -209,16 +246,6 @@ export function ProductsView() {
                   setSortBy(e.target.value as ProductSortBy);
                 }}
               />
-            </div>
-
-            <div className="md:col-span-2 flex">
-              <Button
-                type="submit"
-                variant="secondary"
-                className="w-full justify-center"
-              >
-                Search
-              </Button>
             </div>
           </form>
 
@@ -285,7 +312,9 @@ export function ProductsView() {
                                 {product.title}
                               </p>
                               <p className="text-[12px] text-ink-muted truncate">
-                                {product.description}
+                                {categoryNamesById.get(product.category_id)
+                                  ? `${categoryNamesById.get(product.category_id)} · ${product.description}`
+                                  : product.description}
                               </p>
                             </div>
                           </div>

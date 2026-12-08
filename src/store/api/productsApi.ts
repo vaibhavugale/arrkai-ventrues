@@ -53,7 +53,7 @@ export const productsApi = baseApi.injectEndpoints({
       query: (payload) => ({
         url: "/products",
         method: "POST",
-        body: { ...payload, images: payload.images ?? [] },
+        body: { ...payload, image_ids: payload.image_ids ?? [] },
       }),
       invalidatesTags: ["Products"],
     }),
@@ -90,6 +90,34 @@ export const productsApi = baseApi.injectEndpoints({
       providesTags: (_res, _err, productId) => [
         { type: "ProductImages", id: productId },
       ],
+    }),
+
+    uploadStagedProductImage: builder.mutation<
+      ProductImage,
+      {
+        file: File;
+        displayOrder?: number;
+        isPrimary?: boolean;
+      }
+    >({
+      query: ({ file, displayOrder = 0, isPrimary = false }) => {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("display_order", String(displayOrder));
+        formData.append("is_primary", String(isPrimary));
+        return {
+          url: "/product-images/upload",
+          method: "POST",
+          body: formData,
+        };
+      },
+    }),
+
+    deleteStagedProductImage: builder.mutation<void, string>({
+      query: (imageId) => ({
+        url: `/product-images/${encodeURIComponent(imageId)}`,
+        method: "DELETE",
+      }),
     }),
 
     uploadProductImage: builder.mutation<
@@ -195,6 +223,8 @@ export const {
   useUpdateProductMutation,
   useDeleteProductMutation,
   useListProductImagesQuery,
+  useUploadStagedProductImageMutation,
+  useDeleteStagedProductImageMutation,
   useUploadProductImageMutation,
   useReplaceProductImageMutation,
   useUpdateProductImageMetadataMutation,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormik } from "formik";
 import { Save } from "lucide-react";
@@ -16,22 +16,20 @@ import {
   Textarea,
   TextInput,
 } from "@/components/ui";
-import {
-  ProductImagesSection,
-  type QueuedProductImage,
-} from "@/components/pages/products/ProductImagesSection";
-import { getFieldError, productSchema } from "@/lib/validation";
+import { ProductImagesSection } from "@/components/pages/products/ProductImagesSection";
+import { getFormikFieldError, productSchema } from "@/lib/validation";
+import { useListCategoriesQuery } from "@/store/api/categoriesApi";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
 import {
   useCreateProductMutation,
   useGetProductByIdQuery,
   useUpdateProductMutation,
-  useUploadProductImageMutation,
 } from "@/store/api/productsApi";
 import type {
   CreateProductPayload,
   ListingType,
   Product,
+  ProductImage,
   ProductStatus,
 } from "@/types/api";
 
@@ -78,22 +76,22 @@ function buildPricingPayload(
   | "min_bid_increment"
 > {
   if (values.listing_type === "FIXED_PRICE") {
-    return { price: values.price.trim() };
+    return { price: String(values.price ?? "").trim() };
   }
 
-  const reserve = values.reserve_price.trim();
+  const reserve = String(values.reserve_price ?? "").trim();
   if (values.listing_type === "AUCTION") {
     return {
-      starting_price: values.starting_price.trim(),
-      min_bid_increment: values.min_bid_increment.trim(),
+      starting_price: String(values.starting_price ?? "").trim(),
+      min_bid_increment: String(values.min_bid_increment ?? "").trim(),
       ...(reserve ? { reserve_price: reserve } : {}),
     };
   }
 
   return {
-    starting_price: values.starting_price.trim(),
-    buy_now_price: values.buy_now_price.trim(),
-    min_bid_increment: values.min_bid_increment.trim(),
+    starting_price: String(values.starting_price ?? "").trim(),
+    buy_now_price: String(values.buy_now_price ?? "").trim(),
+    min_bid_increment: String(values.min_bid_increment ?? "").trim(),
     ...(reserve ? { reserve_price: reserve } : {}),
   };
 }
@@ -117,17 +115,23 @@ function toInitialValues(product: Product | undefined): ProductFormValues {
   }
 
   return {
-    title: product.title,
-    description: product.description,
-    category_id: product.category_id,
+    title: product.title ?? "",
+    description: product.description ?? "",
+    category_id: product.category_id ?? "",
     listing_type: product.listing_type,
     status: product.status,
-    stock: String(product.stock),
-    price: product.price ?? "",
-    starting_price: product.starting_price ?? "",
-    reserve_price: product.reserve_price ?? "",
-    buy_now_price: product.buy_now_price ?? "",
-    min_bid_increment: product.min_bid_increment ?? "",
+    stock: String(product.stock ?? 0),
+    price: product.price != null ? String(product.price) : "",
+    starting_price:
+      product.starting_price != null ? String(product.starting_price) : "",
+    reserve_price:
+      product.reserve_price != null ? String(product.reserve_price) : "",
+    buy_now_price:
+      product.buy_now_price != null ? String(product.buy_now_price) : "",
+    min_bid_increment:
+      product.min_bid_increment != null
+        ? String(product.min_bid_increment)
+        : "",
     specificationsJson: JSON.stringify(product.specifications ?? {}, null, 2),
   };
 }
@@ -152,38 +156,56 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
     error: loadError,
   } = useGetProductByIdQuery(productId ?? "", { skip: !productId });
 
+  const {
+    data: categoriesData,
+    isLoading: categoriesLoading,
+    error: categoriesError,
+  } = useListCategoriesQuery({ page: 1, page_size: 100 });
+
   const [createProduct] = useCreateProductMutation();
   const [updateProduct] = useUpdateProductMutation();
-  const [uploadProductImage] = useUploadProductImageMutation();
 
-  const [queuedImages, setQueuedImages] = useState<QueuedProductImage[]>([]);
+  const [editedImages, setEditedImages] = useState<ProductImage[] | null>(null);
+  const [stagedImageIds, setStagedImageIds] = useState<string[]>([]);
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
     message: string;
   } | null>(null);
 
+  const activeImages = editedImages ?? loadedProduct?.images ?? [];
+
+  const initialValues = useMemo(
+    () => toInitialValues(loadedProduct),
+    [loadedProduct],
+  );
+
   const formik = useFormik<ProductFormValues>({
     enableReinitialize: true,
-    initialValues: toInitialValues(loadedProduct),
+    initialValues,
     validationSchema: productSchema,
-    onSubmit: async (values, { setSubmitting }) => {
+    onSubmit: async (values, { resetForm, setSubmitting }) => {
       setFeedback(null);
-      const specsText = values.specificationsJson.trim();
-      const specifications = specsText
-        ? (JSON.parse(specsText) as Record<string, unknown>)
-        : {};
-
-      const basePayload: CreateProductPayload = {
-        title: values.title.trim(),
-        description: values.description.trim(),
-        category_id: values.category_id.trim(),
-        listing_type: values.listing_type,
-        stock: Number(values.stock),
-        specifications,
-        ...buildPricingPayload(values),
-      };
 
       try {
+        const specsText = String(values.specificationsJson ?? "").trim();
+        const specifications = specsText
+          ? (JSON.parse(specsText) as Record<string, unknown>)
+          : {};
+
+        const image_ids = activeImages.map((img) => img.id);
+
+        const basePayload: CreateProductPayload = {
+          title: String(values.title ?? "").trim(),
+          description: String(values.description ?? "").trim(),
+          category_id: String(values.category_id ?? "").trim(),
+          listing_type: values.listing_type,
+          stock: Number(values.stock),
+          specifications,
+          image_ids,
+          ...buildPricingPayload(values),
+        };
+
         if (isEdit && productId) {
           const updated = await updateProduct({
             productId,
@@ -192,6 +214,8 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
               status: values.status,
             },
           }).unwrap();
+          setEditedImages(updated.images ?? activeImages);
+          setStagedImageIds([]);
           setFeedback({
             type: "success",
             message: `Product "${updated.title}" updated.`,
@@ -202,25 +226,16 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
 
         let created = await createProduct(basePayload).unwrap();
 
-        for (let i = 0; i < queuedImages.length; i++) {
-          const item = queuedImages[i];
-          await uploadProductImage({
-            productId: created.id,
-            file: item.file,
-            displayOrder: i,
-            isPrimary: item.isPrimary,
-          }).unwrap();
-          URL.revokeObjectURL(item.previewUrl);
-        }
-
         if (values.status === "ACTIVE") {
           created = await updateProduct({
             productId: created.id,
-            payload: { status: "ACTIVE" },
+            payload: { status: "ACTIVE", image_ids },
           }).unwrap();
         }
 
-        setQueuedImages([]);
+        setEditedImages([]);
+        setStagedImageIds([]);
+        resetForm();
         setFeedback({
           type: "success",
           message: `Product "${created.title}" created (${created.status}).`,
@@ -237,48 +252,43 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
     },
   });
 
-  const titleError = getFieldError(formik.touched, formik.errors, "title");
-  const descriptionError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "description",
+  const titleError = getFormikFieldError(formik, "title");
+  const descriptionError = getFormikFieldError(formik, "description");
+  const categoryError = getFormikFieldError(formik, "category_id");
+  const listingTypeError = getFormikFieldError(formik, "listing_type");
+  const statusError = getFormikFieldError(formik, "status");
+  const stockError = getFormikFieldError(formik, "stock");
+  const priceError = getFormikFieldError(formik, "price");
+  const startingPriceError = getFormikFieldError(formik, "starting_price");
+  const minBidError = getFormikFieldError(formik, "min_bid_increment");
+  const buyNowError = getFormikFieldError(formik, "buy_now_price");
+  const reserveError = getFormikFieldError(formik, "reserve_price");
+  const specsError = getFormikFieldError(formik, "specificationsJson");
+
+  const validationErrors = Object.values(formik.errors).filter(
+    (msg): msg is string => typeof msg === "string" && msg.length > 0,
   );
-  const categoryError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "category_id",
-  );
-  const stockError = getFieldError(formik.touched, formik.errors, "stock");
-  const priceError = getFieldError(formik.touched, formik.errors, "price");
-  const startingPriceError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "starting_price",
-  );
-  const minBidError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "min_bid_increment",
-  );
-  const buyNowError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "buy_now_price",
-  );
-  const reserveError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "reserve_price",
-  );
-  const specsError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "specificationsJson",
-  );
+  const hasValidationBanner =
+    formik.submitCount > 0 && validationErrors.length > 0;
 
   const isAuction =
     formik.values.listing_type === "AUCTION" ||
     formik.values.listing_type === "AUCTION_WITH_BUY_NOW";
+
+  const categoryOptions = [
+    {
+      label: categoriesLoading ? "Loading categories..." : "Select a category",
+      value: "",
+    },
+    ...(categoriesData?.items ?? []).map((cat) => ({
+      label: cat.name,
+      value: cat.id,
+    })),
+    ...(loadedProduct?.category_id &&
+    !categoriesData?.items.some((cat) => cat.id === loadedProduct.category_id)
+      ? [{ label: loadedProduct.category_id, value: loadedProduct.category_id }]
+      : []),
+  ];
 
   const activeAlert =
     feedback ??
@@ -287,7 +297,46 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
           type: "error" as const,
           message: getRtkErrorMessage(loadError, "Failed to load product."),
         }
-      : null);
+      : categoriesError
+        ? {
+            type: "error" as const,
+            message: getRtkErrorMessage(
+              categoriesError,
+              "Failed to load categories.",
+            ),
+          }
+        : hasValidationBanner
+          ? {
+              type: "error" as const,
+              message: `Please fix the highlighted fields: ${validationErrors.join(" ")}`,
+            }
+          : null);
+
+  const actionButtons = (
+    <>
+      <Button
+        variant="secondary"
+        onClick={handleBack}
+        disabled={formik.isSubmitting}
+      >
+        Cancel
+      </Button>
+      <Button
+        type="submit"
+        variant="primary"
+        disabled={isLoading || formik.isSubmitting || isUploadingImages}
+        leftIcon={<Save className="w-3.5 h-3.5" strokeWidth={2} />}
+      >
+        {formik.isSubmitting
+          ? "Saving..."
+          : isUploadingImages
+            ? "Uploading images..."
+            : isEdit
+              ? "Save Changes"
+              : "Save Product"}
+      </Button>
+    </>
+  );
 
   return (
     <form
@@ -317,29 +366,7 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
           }
           onBack={handleBack}
           backLabel="Back to products"
-          actions={
-            <>
-              <Button
-                variant="secondary"
-                onClick={handleBack}
-                disabled={formik.isSubmitting}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={isLoading || formik.isSubmitting}
-                leftIcon={<Save className="w-3.5 h-3.5" strokeWidth={2} />}
-              >
-                {formik.isSubmitting
-                  ? "Saving..."
-                  : isEdit
-                    ? "Save Changes"
-                    : "Save Product"}
-              </Button>
-            </>
-          }
+          actions={actionButtons}
         />
 
         {activeAlert && (
@@ -375,23 +402,32 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
 
                 <FormField
                   id="product-category"
-                  label="Category ID (UUID)"
+                  label="Category"
                   error={categoryError}
+                  hint={
+                    !categoriesLoading &&
+                    (categoriesData?.items.length ?? 0) === 0
+                      ? "No categories found yet."
+                      : undefined
+                  }
                 >
-                  <TextInput
+                  <Select
                     id="product-category"
                     name="category_id"
-                    type="text"
-                    placeholder="e.g. 11111111-1111-1111-1111-111111111111"
-                    className="font-mono text-xs"
+                    options={categoryOptions}
                     value={formik.values.category_id}
+                    disabled={categoriesLoading}
                     onChange={formik.handleChange}
                     onBlur={formik.handleBlur}
                     hasError={Boolean(categoryError)}
                   />
                 </FormField>
 
-                <FormField id="product-listing-type" label="Listing type">
+                <FormField
+                  id="product-listing-type"
+                  label="Listing type"
+                  error={listingTypeError}
+                >
                   <Select
                     id="product-listing-type"
                     name="listing_type"
@@ -399,10 +435,15 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
                     value={formik.values.listing_type}
                     onChange={formik.handleChange}
                     onBlur={formik.handleBlur}
+                    hasError={Boolean(listingTypeError)}
                   />
                 </FormField>
 
-                <FormField id="product-status" label="Status">
+                <FormField
+                  id="product-status"
+                  label="Status"
+                  error={statusError}
+                >
                   <Select
                     id="product-status"
                     name="status"
@@ -412,6 +453,7 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
                     value={formik.values.status}
                     onChange={formik.handleChange}
                     onBlur={formik.handleBlur}
+                    hasError={Boolean(statusError)}
                   />
                 </FormField>
 
@@ -552,7 +594,7 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
 
                 <FormField
                   id="product-specifications"
-                  label="Specifications (JSON object)"
+                  label="Specifications (optional, JSON object)"
                   error={specsError}
                   className="md:col-span-2"
                 >
@@ -573,10 +615,24 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
 
             <ProductImagesSection
               productId={isEdit ? productId : undefined}
-              fallbackImages={loadedProduct?.images}
-              queuedImages={queuedImages}
-              onQueuedImagesChange={setQueuedImages}
+              images={activeImages}
+              stagedImageIds={stagedImageIds}
+              onImagesChange={(nextImages, nextStagedIds) => {
+                setEditedImages(nextImages);
+                setStagedImageIds(nextStagedIds);
+              }}
+              onUploadingChange={setIsUploadingImages}
             />
+
+            {activeAlert && (
+              <Alert variant={activeAlert.type} className="mt-5">
+                {activeAlert.message}
+              </Alert>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5">
+              {actionButtons}
+            </div>
           </>
         )}
       </div>
