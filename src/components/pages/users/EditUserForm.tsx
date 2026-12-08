@@ -45,7 +45,7 @@ export interface EditUserFormProps {
  */
 export function EditUserForm({ userId, onBack, onUpdated }: EditUserFormProps) {
   const router = useRouter();
-  const handleBack = onBack ?? (() => router.push("/"));
+  const handleBack = onBack ?? (() => router.push("/dashboard/users"));
   const currentUser = useAppSelector((state) => state.auth.user);
   const {
     data: targetUser,

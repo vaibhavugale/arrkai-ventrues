@@ -92,7 +92,7 @@ export function UsersView() {
               </Button>
               <Button
                 variant="primary"
-                onClick={() => router.push("/users/new")}
+                onClick={() => router.push("/dashboard/users/new")}
                 leftIcon={<Plus className="w-3.5 h-3.5" />}
               >
                 Create User
@@ -227,7 +227,9 @@ export function UsersView() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => router.push(`/users/${item.id}`)}
+                          onClick={() =>
+                            router.push(`/dashboard/users/${item.id}`)
+                          }
                           leftIcon={<Pencil className="w-3.5 h-3.5" />}
                         >
                           Edit

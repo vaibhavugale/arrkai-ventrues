@@ -50,7 +50,7 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
     message: string;
   } | null>(null);
 
-  const handleBack = () => router.push("/masterdata/category");
+  const handleBack = () => router.push("/dashboard/masterdata/category");
 
   const formik = useFormik({
     enableReinitialize: true,

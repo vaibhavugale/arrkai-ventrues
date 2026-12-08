@@ -12,8 +12,15 @@ import {
   PageHeader,
   Select,
   TextInput,
-  type BadgeVariant,
 } from "@/components/ui";
+import {
+  LISTING_FILTER_OPTIONS,
+  LISTING_LABELS,
+  SORT_OPTIONS,
+  STATUS_BADGE_VARIANT,
+  STATUS_FILTER_OPTIONS,
+  formatProductPricing,
+} from "@/lib/productDisplay";
 import { useListCategoriesQuery } from "@/store/api/categoriesApi";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
 import {
@@ -29,48 +36,6 @@ import type {
 } from "@/types/api";
 
 const PAGE_SIZE = 10;
-
-const LISTING_FILTER_OPTIONS = [
-  { label: "All Listing Types", value: "" },
-  { label: "Fixed Price", value: "FIXED_PRICE" },
-  { label: "Auction", value: "AUCTION" },
-  { label: "Auction + Buy Now", value: "AUCTION_WITH_BUY_NOW" },
-];
-
-const STATUS_FILTER_OPTIONS = [
-  { label: "All Status", value: "" },
-  { label: "Active", value: "ACTIVE" },
-  { label: "Draft", value: "DRAFT" },
-  { label: "Inactive", value: "INACTIVE" },
-];
-
-const SORT_OPTIONS = [
-  { label: "Newest", value: "newest" },
-  { label: "Price: Low to High", value: "price_asc" },
-  { label: "Price: High to Low", value: "price_desc" },
-];
-
-const STATUS_BADGE_VARIANT: Record<ProductStatus, BadgeVariant> = {
-  ACTIVE: "success",
-  DRAFT: "neutral",
-  INACTIVE: "danger",
-};
-
-const LISTING_LABELS: Record<ListingType, string> = {
-  FIXED_PRICE: "Fixed Price",
-  AUCTION: "Auction",
-  AUCTION_WITH_BUY_NOW: "Auction + Buy Now",
-};
-
-function formatProductPricing(product: Product): string {
-  if (product.listing_type === "FIXED_PRICE") {
-    return product.price ? `${product.price}` : "—";
-  }
-  if (product.listing_type === "AUCTION_WITH_BUY_NOW") {
-    return `Start ${product.starting_price ?? "—"} / Buy ${product.buy_now_price ?? "—"}`;
-  }
-  return `Start ${product.starting_price ?? "—"}`;
-}
 
 /**
  * Products catalog page view powered by RTK Query and Next.js App Router navigation.
@@ -163,7 +128,7 @@ export function ProductsView() {
               {canManageProducts && (
                 <Button
                   variant="primary"
-                  onClick={() => router.push("/products/new")}
+                  onClick={() => router.push("/dashboard/products/new")}
                   leftIcon={<Plus className="w-3.5 h-3.5" />}
                 >
                   Create Product
@@ -342,7 +307,9 @@ export function ProductsView() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() =>
-                                  router.push(`/products/${product.id}`)
+                                  router.push(
+                                    `/dashboard/products/${product.id}`,
+                                  )
                                 }
                                 leftIcon={<Pencil className="w-3.5 h-3.5" />}
                               >

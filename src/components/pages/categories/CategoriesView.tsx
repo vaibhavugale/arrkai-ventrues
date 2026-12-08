@@ -98,7 +98,9 @@ export function CategoriesView() {
               {isSuperAdmin && (
                 <Button
                   variant="primary"
-                  onClick={() => router.push("/masterdata/category/new")}
+                  onClick={() =>
+                    router.push("/dashboard/masterdata/category/new")
+                  }
                   leftIcon={<Plus className="w-3.5 h-3.5" />}
                 >
                   Create Category
@@ -201,7 +203,7 @@ export function CategoriesView() {
                               size="sm"
                               onClick={() =>
                                 router.push(
-                                  `/masterdata/category/${category.id}`,
+                                  `/dashboard/masterdata/category/${category.id}`,
                                 )
                               }
                               leftIcon={<Pencil className="w-3.5 h-3.5" />}

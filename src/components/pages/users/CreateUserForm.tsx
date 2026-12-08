@@ -56,7 +56,7 @@ export interface CreateUserFormProps {
  */
 export function CreateUserForm({ onBack, onCreated }: CreateUserFormProps) {
   const router = useRouter();
-  const handleBack = onBack ?? (() => router.push("/"));
+  const handleBack = onBack ?? (() => router.push("/dashboard/users"));
   const [adminCreateUser] = useAdminCreateUserMutation();
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
