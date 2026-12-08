@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from "lucide-react";
@@ -17,13 +18,16 @@ import {
   Badge,
   Button,
   Card,
-  PageHeader,
   PaginationBar,
+  Select,
   TextInput,
 } from "@/components/ui";
 import {
+  LISTING_FILTER_OPTIONS,
   LISTING_LABELS,
+  SORT_OPTIONS,
   STATUS_BADGE_VARIANT,
+  STATUS_FILTER_OPTIONS,
   formatProductPricing,
 } from "@/lib/productDisplay";
 import { useListCategoriesQuery } from "@/store/api/categoriesApi";
@@ -36,12 +40,22 @@ import {
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   resetHomeFilters,
+  setHomeCategoryId,
   setHomeDraftSearch,
+  setHomeListingType,
   setHomePage,
   setHomePageSize,
   setHomeSearch,
+  setHomeSortBy,
+  setHomeStatus,
 } from "@/store/slices/homeProductsSlice";
-import type { AISearchFilters, ListingType, Product } from "@/types/api";
+import type {
+  AISearchFilters,
+  ListingType,
+  Product,
+  ProductSortBy,
+  ProductStatus,
+} from "@/types/api";
 
 function ProductQuickViewModal({
   productId,
@@ -279,12 +293,52 @@ export function HomeProductsView() {
     (categoriesData?.items ?? []).map((cat) => [cat.id, cat.name]),
   );
 
+  const categoryOptions = [
+    { label: "All Categories", value: "" },
+    ...(categoriesData?.items ?? []).map((cat) => ({
+      label: cat.name,
+      value: cat.id,
+    })),
+  ];
+
+  const hasActiveFilters =
+    Boolean(filters.search) ||
+    Boolean(filters.category_id) ||
+    Boolean(filters.listing_type) ||
+    (canManageProducts && Boolean(filters.status)) ||
+    filters.sort_by !== "newest";
+
   return (
-    <div className="flex flex-col h-full">
-      <div className="px-7 py-4 border-b border-edge-divider">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">
+            Explore Products
+          </h1>
+          <p className="text-[13.5px] text-ink-muted">
+            {isAiSearchActive && aiQuery.data
+              ? `${aiQuery.data.total} ${aiQuery.data.total === 1 ? "result" : "results"} for "${aiQuery.data.query}"`
+              : data
+                ? `${data.total} ${data.total === 1 ? "product" : "products"} available`
+                : "Browse fixed-price and auction listings"}
+          </p>
+        </div>
+
+        {canManageProducts && (
+          <Button
+            variant="primary"
+            onClick={() => router.push("/dashboard/products/new")}
+            leftIcon={<Plus className="w-3.5 h-3.5" />}
+          >
+            Create Product
+          </Button>
+        )}
+      </div>
+
+      <Card className="p-4 space-y-3.5">
         <form
           onSubmit={handleSearchSubmit}
-          className="flex items-center gap-2 max-w-2xl"
+          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
         >
           <div className="relative flex-1">
             <Search
@@ -320,30 +374,74 @@ export function HomeProductsView() {
             Search
           </Button>
         </form>
-      </div>
 
-      <div className="px-7 pt-4 pb-8 space-y-5">
-        <PageHeader
-          title="Explore Products"
-          subtitle={
-            isAiSearchActive && aiQuery.data
-              ? `${aiQuery.data.total} ${aiQuery.data.total === 1 ? "result" : "results"} for "${aiQuery.data.query}"`
-              : data
-                ? `${data.total} ${data.total === 1 ? "product" : "products"} available`
-                : "Browse fixed-price and auction listings"
-          }
-          actions={
-            canManageProducts ? (
-              <Button
-                variant="primary"
-                onClick={() => router.push("/dashboard/products/new")}
-                leftIcon={<Plus className="w-3.5 h-3.5" />}
-              >
-                Create Product
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="pt-3 border-t border-edge-subtle flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted mr-1">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-brand" />
+            Filters:
+          </span>
+
+          <div className="w-full sm:w-44">
+            <Select
+              aria-label="Filter by category"
+              options={categoryOptions}
+              value={filters.category_id}
+              onChange={(e) => dispatch(setHomeCategoryId(e.target.value))}
+              className="h-9 text-xs"
+            />
+          </div>
+
+          <div className="w-full sm:w-44">
+            <Select
+              aria-label="Filter by listing type"
+              options={LISTING_FILTER_OPTIONS}
+              value={filters.listing_type}
+              onChange={(e) =>
+                dispatch(setHomeListingType(e.target.value as ListingType | ""))
+              }
+              className="h-9 text-xs"
+            />
+          </div>
+
+          {canManageProducts && (
+            <div className="w-full sm:w-36">
+              <Select
+                aria-label="Filter by status"
+                options={STATUS_FILTER_OPTIONS}
+                value={filters.status}
+                onChange={(e) =>
+                  dispatch(setHomeStatus(e.target.value as ProductStatus | ""))
+                }
+                className="h-9 text-xs"
+              />
+            </div>
+          )}
+
+          <div className="w-full sm:w-44">
+            <Select
+              aria-label="Sort products"
+              options={SORT_OPTIONS}
+              value={filters.sort_by}
+              onChange={(e) =>
+                dispatch(setHomeSortBy(e.target.value as ProductSortBy))
+              }
+              className="h-9 text-xs"
+            />
+          </div>
+
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => dispatch(resetHomeFilters())}
+              leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+              className="h-9 text-xs ml-auto"
+            >
+              Reset
+            </Button>
+          )}
+        </div>
+      </Card>
 
         {isAiSearchActive && aiQuery.data && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-surface-subtle/60 px-3.5 py-2 text-xs">
@@ -526,7 +624,6 @@ export function HomeProductsView() {
             />
           </>
         )}
-      </div>
 
       {selectedProduct && (
         <ProductQuickViewModal

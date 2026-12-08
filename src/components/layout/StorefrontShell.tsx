@@ -26,7 +26,7 @@ export function StorefrontShell({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
   const { user, isInitialized } = useAppSelector((state) => state.auth);
 
-  const isPublicPage = pathname.startsWith("/products/");
+  const isPublicPage = pathname === "/" || pathname.startsWith("/products/");
   const isBuyer = user?.role === "BUYER";
   const canManageCatalog = Boolean(user && user.role !== "BUYER");
 
@@ -72,7 +72,11 @@ export function StorefrontShell({ children }: { children: ReactNode }) {
             >
               <Link
                 href="/"
-                className="px-3 py-1.5 rounded-lg text-[13.5px] font-medium text-ink-secondary hover:text-ink hover:bg-surface-subtle transition-colors"
+                className={`px-3 py-1.5 rounded-lg text-[13.5px] font-medium transition-colors ${
+                  pathname === "/"
+                    ? "bg-brand/10 text-brand font-semibold"
+                    : "text-ink-secondary hover:text-ink hover:bg-surface-subtle"
+                }`}
               >
                 Shop
               </Link>
