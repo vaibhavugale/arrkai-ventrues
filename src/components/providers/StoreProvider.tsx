@@ -2,12 +2,12 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Provider } from "react-redux";
-import { tokenStorage } from "@/lib/tokenStorage";
+import { accessTokenStorage } from "@/lib/tokenStorage";
 import { useLazyGetMeQuery } from "@/store/api/authApi";
 import { useAppDispatch } from "@/store/hooks";
 import {
   clearAuth,
-  hydrateTokens,
+  hydrateAccessToken,
   setInitialized,
 } from "@/store/slices/authSlice";
 import { makeStore } from "@/store/store";
@@ -20,16 +20,15 @@ function AuthBootstrap({ children }: { children: ReactNode }) {
     let active = true;
 
     const bootstrap = async () => {
-      dispatch(hydrateTokens());
-      const hasToken =
-        Boolean(tokenStorage.getAccess()) || Boolean(tokenStorage.getRefresh());
-
-      if (!hasToken) {
+      if (accessTokenStorage.isSignedOut()) {
         if (active) dispatch(setInitialized(true));
         return;
       }
 
+      dispatch(hydrateAccessToken());
+
       try {
+        // If accessToken is missing or expired, baseQueryWithReauth refreshes it via the HttpOnly refreshToken cookie.
         await triggerGetMe().unwrap();
       } catch {
         if (active) dispatch(clearAuth());
@@ -59,4 +58,3 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     </Provider>
   );
 }
-

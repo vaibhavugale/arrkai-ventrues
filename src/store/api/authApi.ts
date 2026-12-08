@@ -1,11 +1,11 @@
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { baseApi } from "@/store/api/baseApi";
-import { setCredentials, setUser } from "@/store/slices/authSlice";
+import { setAccessToken, setUser } from "@/store/slices/authSlice";
 import type {
+  AuthTokenResponse,
   LoginPayload,
   RegisterPayload,
   RegisterResponse,
-  TokenPair,
   UserResponse,
   UserRole,
 } from "@/types/api";
@@ -33,15 +33,15 @@ export const authApi = baseApi.injectEndpoints({
       },
     }),
 
-    login: builder.mutation<TokenPair, LoginPayload>({
+    login: builder.mutation<AuthTokenResponse, LoginPayload>({
       query: (body) => ({
         url: "/auth/login",
         method: "POST",
         body,
       }),
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
-        const { data: tokens } = await queryFulfilled;
-        dispatch(setCredentials({ tokens }));
+        const { data } = await queryFulfilled;
+        dispatch(setAccessToken(data.access_token));
         const meAction = dispatch(
           authApi.endpoints.getMe.initiate(undefined, { forceRefetch: true }),
         );
@@ -62,7 +62,8 @@ export const authApi = baseApi.injectEndpoints({
       }),
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         const { data } = await queryFulfilled;
-        dispatch(setCredentials({ tokens: data, user: data.user }));
+        dispatch(setAccessToken(data.access_token));
+        dispatch(setUser(data.user));
       },
     }),
 
@@ -114,4 +115,3 @@ export const {
   useRegisterAccountMutation,
   useAdminCreateUserMutation,
 } = authApi;
-

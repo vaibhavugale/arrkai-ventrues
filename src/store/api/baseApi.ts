@@ -5,23 +5,32 @@ import {
   type FetchArgs,
   type FetchBaseQueryError,
 } from "@reduxjs/toolkit/query/react";
-import { tokenStorage } from "@/lib/tokenStorage";
-import { clearAuth, setCredentials } from "@/store/slices/authSlice";
-import type { TokenPair } from "@/types/api";
+import { accessTokenStorage } from "@/lib/tokenStorage";
+import { clearAuth, setAccessToken } from "@/store/slices/authSlice";
+import type { AuthTokenResponse } from "@/types/api";
 
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
-const rawBaseQuery = fetchBaseQuery({
+// Sends accessToken as Bearer header and includes cookies so the HttpOnly refreshToken cookie is handled by the browser.
+const fetchWithAccessToken = fetchBaseQuery({
   baseUrl: API_BASE,
+  credentials: "include",
   prepareHeaders: (headers, { getState }) => {
     const state = getState() as { auth?: { accessToken?: string | null } };
-    const token = state.auth?.accessToken ?? tokenStorage.getAccess();
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
+    const accessToken =
+      state.auth?.accessToken ?? accessTokenStorage.getAccessToken();
+    if (accessToken) {
+      headers.set("Authorization", `Bearer ${accessToken}`);
     }
     return headers;
   },
+});
+
+// Calls /auth/refresh using only the backend-set HttpOnly refreshToken cookie (no expired accessToken header).
+const fetchWithRefreshTokenCookie = fetchBaseQuery({
+  baseUrl: API_BASE,
+  credentials: "include",
 });
 
 const PUBLIC_AUTH_PATHS = new Set([
@@ -30,54 +39,45 @@ const PUBLIC_AUTH_PATHS = new Set([
   "/auth/refresh",
 ]);
 
-let refreshPromise: Promise<TokenPair | null> | null = null;
+let refreshTokenPromise: Promise<string | null> | null = null;
 
 /**
- * RTK Query baseQuery with Bearer auth injection and single-flight refresh token rotation on 401.
+ * RTK Query baseQuery that attaches accessToken and refreshes it via the HttpOnly refreshToken cookie on 401.
  */
 const baseQueryWithReauth: BaseQueryFn<
   string | FetchArgs,
   unknown,
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
-  let result = await rawBaseQuery(args, api, extraOptions);
+  let result = await fetchWithAccessToken(args, api, extraOptions);
 
   const requestUrl = typeof args === "string" ? args : args.url;
   const isPublicAuth = PUBLIC_AUTH_PATHS.has(requestUrl);
 
   if (result.error && result.error.status === 401 && !isPublicAuth) {
-    const refreshToken = tokenStorage.getRefresh();
-    if (!refreshToken) {
-      api.dispatch(clearAuth());
-      return result;
-    }
-
-    if (!refreshPromise) {
-      refreshPromise = (async () => {
+    if (!refreshTokenPromise) {
+      refreshTokenPromise = (async () => {
         try {
-          const refreshResult = await rawBaseQuery(
+          const refreshResult = await fetchWithRefreshTokenCookie(
             {
               url: "/auth/refresh",
               method: "POST",
-              body: { refresh_token: refreshToken },
             },
             api,
             extraOptions,
           );
-          if (refreshResult.data) {
-            return refreshResult.data as TokenPair;
-          }
-          return null;
+          const data = refreshResult.data as AuthTokenResponse | undefined;
+          return data?.access_token ?? null;
         } finally {
-          refreshPromise = null;
+          refreshTokenPromise = null;
         }
       })();
     }
 
-    const newTokens = await refreshPromise;
-    if (newTokens) {
-      api.dispatch(setCredentials({ tokens: newTokens }));
-      result = await rawBaseQuery(args, api, extraOptions);
+    const newAccessToken = await refreshTokenPromise;
+    if (newAccessToken) {
+      api.dispatch(setAccessToken(newAccessToken));
+      result = await fetchWithAccessToken(args, api, extraOptions);
     } else {
       api.dispatch(clearAuth());
       api.dispatch(baseApi.util.resetApiState());
@@ -90,7 +90,15 @@ const baseQueryWithReauth: BaseQueryFn<
 export const baseApi = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Auth", "Users", "User", "Products", "Product", "ProductImages"],
+  tagTypes: [
+    "Auth",
+    "Users",
+    "User",
+    "Products",
+    "Product",
+    "ProductImages",
+    "Categories",
+    "Category",
+  ],
   endpoints: () => ({}),
 });
-

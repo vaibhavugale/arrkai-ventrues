@@ -10,14 +10,14 @@ export interface UserResponse {
   updated_at: string;
 }
 
-export interface TokenPair {
+export interface AuthTokenResponse {
   access_token: string;
-  refresh_token: string;
+  refresh_token?: string;
   token_type: string;
   expires_in: number;
 }
 
-export interface RegisterResponse extends TokenPair {
+export interface RegisterResponse extends AuthTokenResponse {
   user: UserResponse;
 }
 
@@ -71,11 +71,11 @@ export type ProductSortBy = "newest" | "price_asc" | "price_desc";
 
 export interface ProductImage {
   id: string;
-  product_id: string;
+  product_id?: string | null;
   image_url: string;
   display_order: number;
   is_primary: boolean;
-  created_at: string;
+  created_at?: string;
 }
 
 export interface Product {
@@ -133,9 +133,35 @@ export interface CreateProductPayload {
   min_bid_increment?: string | number | null;
   stock: number;
   specifications?: Record<string, unknown>;
-  images?: ProductImageSyncItem[];
+  image_ids?: string[];
 }
 
 export type UpdateProductPayload = Partial<CreateProductPayload> & {
   status?: ProductStatus;
 };
+
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type PaginatedCategoriesResponse = PaginatedResponse<Category>;
+
+export interface ListCategoriesParams {
+  page?: number;
+  page_size?: number;
+  search?: string;
+}
+
+export interface CreateCategoryPayload {
+  name: string;
+  slug?: string;
+}
+
+export interface UpdateCategoryPayload {
+  name: string;
+  slug?: string;
+}
