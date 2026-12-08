@@ -292,3 +292,9 @@ export interface OrderResponse {
 }
 
 export type OrderListResponse = PaginatedResponse<OrderResponse>;
+
+export interface RecommendationResponse {
+  product_id: string;
+  strategy: "semantic" | "category_fallback";
+  items: Product[];
+}

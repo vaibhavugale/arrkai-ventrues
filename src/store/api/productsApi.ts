@@ -12,6 +12,7 @@ import type {
   PlaceBidPayload,
   Product,
   ProductImage,
+  RecommendationResponse,
   UpdateProductPayload,
 } from "@/types/api";
 
@@ -70,6 +71,17 @@ export const productsApi = baseApi.injectEndpoints({
     getProductById: builder.query<Product, string>({
       query: (productId) => `/products/${encodeURIComponent(productId)}`,
       providesTags: (_res, _err, productId) => [
+        { type: "Product", id: productId },
+      ],
+    }),
+
+    getProductRecommendations: builder.query<
+      RecommendationResponse,
+      { productId: string; limit?: number }
+    >({
+      query: ({ productId, limit = 6 }) =>
+        `/products/${encodeURIComponent(productId)}/recommendations?limit=${limit}`,
+      providesTags: (_res, _err, { productId }) => [
         { type: "Product", id: productId },
       ],
     }),
@@ -302,6 +314,7 @@ export const {
   useListProductsQuery,
   useAiSearchProductsQuery,
   useGetProductByIdQuery,
+  useGetProductRecommendationsQuery,
   useCreateProductMutation,
   useUpdateProductMutation,
   useDeleteProductMutation,
