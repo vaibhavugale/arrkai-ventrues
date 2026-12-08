@@ -11,14 +11,18 @@ import {
   LogIn,
   LogOut,
   Package,
+  Receipt,
   ShoppingBag,
+  ShoppingCart,
   SlidersHorizontal,
   Tag,
+  Trophy,
   Users,
 } from "lucide-react";
 import { SidebarProductFilters } from "@/components/layout/SidebarProductFilters";
-import { Avatar, BrandLogo, Button } from "@/components/ui";
+import { Avatar, Badge, BrandLogo, Button } from "@/components/ui";
 import { baseApi } from "@/store/api/baseApi";
+import { useGetCartQuery } from "@/store/api/cartApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { toggleMasterData, toggleSidebar } from "@/store/slices/uiSlice";
@@ -43,7 +47,17 @@ export function Sidebar() {
     (state) => state.ui.masterDataExpanded,
   );
 
-  const isStorefrontRoute = pathname === "/";
+  const isStorefrontHome = pathname === "/";
+  const isStorefrontArea =
+    isStorefrontHome ||
+    pathname.startsWith("/products/") ||
+    pathname === "/cart" ||
+    pathname === "/my-wins" ||
+    pathname === "/orders";
+  const isBuyer = user?.role === "BUYER";
+  const { data: cartData } = useGetCartQuery(undefined, { skip: !isBuyer });
+  const cartCount = cartData?.total_items ?? 0;
+
   const isAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
   const canManageCatalog = Boolean(user && user.role !== "BUYER");
   const isMasterDataActive = pathname.startsWith("/dashboard/masterdata");
@@ -110,8 +124,8 @@ export function Sidebar() {
           </Button>
         </div>
 
-        {/* On `/`: show only Filters & Sort (no dashboard sidebar options) */}
-        {isStorefrontRoute ? (
+        {/* On `/`: show only Filters & Sort; on `/products/*`, `/cart`, `/my-wins`, `/orders`: show Storefront nav */}
+        {isStorefrontHome ? (
           collapsed ? (
             <div className="pt-3 px-3 border-t border-edge-subtle flex justify-center">
               <Button
@@ -127,6 +141,22 @@ export function Sidebar() {
           ) : (
             <SidebarProductFilters />
           )
+        ) : isStorefrontArea ? (
+          <nav aria-label="Storefront Navigation" className="px-3 space-y-1.5">
+            <Link
+              href="/"
+              title={collapsed ? "Storefront" : undefined}
+              className={`w-full flex items-center gap-3 rounded-xl text-[13.5px] font-medium transition-colors text-ink-secondary hover:bg-surface-subtle ${
+                collapsed ? "justify-center px-2.5 py-2.5" : "px-3.5 py-2.5"
+              }`}
+            >
+              <ShoppingBag
+                className="w-[17px] h-[17px] shrink-0 text-ink-muted"
+                strokeWidth={1.9}
+              />
+              {!collapsed && <span className="truncate">Storefront</span>}
+            </Link>
+          </nav>
         ) : (
           /* On `/dashboard/*`: show management navigation links */
           <nav aria-label="Dashboard Navigation" className="px-3 space-y-1.5">
@@ -247,7 +277,7 @@ export function Sidebar() {
       <div className="border-t border-edge-subtle px-3.5 pt-4 pb-3 space-y-3">
         {user ? (
           <>
-            {isStorefrontRoute && canManageCatalog && (
+            {isStorefrontArea && canManageCatalog && (
               <Link
                 href="/dashboard/products"
                 title="Open Dashboard"
@@ -258,6 +288,56 @@ export function Sidebar() {
                 <LayoutDashboard className="w-4 h-4 shrink-0 text-brand" />
                 {!collapsed && <span>Dashboard</span>}
               </Link>
+            )}
+            {isBuyer && (
+              <div className="space-y-1">
+                <Link
+                  href="/cart"
+                  title="Shopping Cart"
+                  className={`w-full flex items-center justify-between rounded-lg h-8 text-[12.5px] font-semibold transition-colors ${
+                    pathname === "/cart"
+                      ? "bg-brand text-on-brand"
+                      : "bg-surface-muted hover:bg-surface-muted-hover text-ink"
+                  } ${collapsed ? "justify-center px-2" : "px-3"}`}
+                >
+                  <span className="flex items-center gap-2">
+                    <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+                    {!collapsed && <span>Cart</span>}
+                  </span>
+                  {!collapsed && cartCount > 0 && (
+                    <Badge
+                      variant={pathname === "/cart" ? "neutral" : "brand"}
+                      className="px-1.5 py-0 text-[10.5px]"
+                    >
+                      {cartCount}
+                    </Badge>
+                  )}
+                </Link>
+                <Link
+                  href="/my-wins"
+                  title="My Wins"
+                  className={`w-full flex items-center gap-2 rounded-lg h-8 text-[12.5px] font-semibold transition-colors ${
+                    pathname === "/my-wins"
+                      ? "bg-brand text-on-brand"
+                      : "bg-surface-muted hover:bg-surface-muted-hover text-ink"
+                  } ${collapsed ? "justify-center px-2" : "px-3"}`}
+                >
+                  <Trophy className="w-3.5 h-3.5 shrink-0" />
+                  {!collapsed && <span>My Wins</span>}
+                </Link>
+                <Link
+                  href="/orders"
+                  title="Order History"
+                  className={`w-full flex items-center gap-2 rounded-lg h-8 text-[12.5px] font-semibold transition-colors ${
+                    pathname === "/orders"
+                      ? "bg-brand text-on-brand"
+                      : "bg-surface-muted hover:bg-surface-muted-hover text-ink"
+                  } ${collapsed ? "justify-center px-2" : "px-3"}`}
+                >
+                  <Receipt className="w-3.5 h-3.5 shrink-0" />
+                  {!collapsed && <span>Orders</span>}
+                </Link>
+              </div>
             )}
             <div
               className={`flex items-center ${

@@ -14,7 +14,8 @@ import { useAppSelector } from "@/store/hooks";
 export function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, isInitialized } = useAppSelector((state) => state.auth);
-  const isPublicStorefront = pathname === "/";
+  const isPublicStorefront =
+    pathname === "/" || pathname.startsWith("/products/");
 
   if (!isPublicStorefront && !isInitialized) {
     return (
@@ -32,20 +33,31 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     return <AuthScreen />;
   }
 
+  const isBuyerOnlyRoute =
+    pathname === "/cart" || pathname === "/my-wins" || pathname === "/orders";
+  const isNonBuyerOnBuyerRoute = isBuyerOnlyRoute && user?.role !== "BUYER";
+
   const isBuyerRestrictedRoute =
-    !isPublicStorefront &&
+    pathname.startsWith("/dashboard") &&
     user?.role === "BUYER" &&
     !pathname.startsWith("/dashboard/profile");
+
+  const restrictedHeading = isNonBuyerOnBuyerRoute
+    ? "Buyer Account Required"
+    : "Dashboard Restricted";
+  const restrictedSubtitle = isNonBuyerOnBuyerRoute
+    ? "Only Buyer accounts can use cart, checkout, and bidding"
+    : "Seller or Admin role is required to access the management dashboard";
 
   return (
     <div className="min-h-screen bg-canvas p-3 md:p-4 flex gap-3 md:gap-4">
       <Sidebar />
       <Card as="main" variant="panel" className="flex-1 min-w-0">
-        {isBuyerRestrictedRoute ? (
+        {isBuyerRestrictedRoute || isNonBuyerOnBuyerRoute ? (
           <div className="p-7 space-y-4">
             <PageHeader
-              title="Dashboard Restricted"
-              subtitle="Seller or Admin role is required to access the management dashboard"
+              title={restrictedHeading}
+              subtitle={restrictedSubtitle}
               actions={
                 <Link
                   href="/"
