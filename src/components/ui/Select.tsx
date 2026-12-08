@@ -1,6 +1,6 @@
 import type { SelectHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
-import { FIELD_CONTROL_CLASS } from "./FormField";
+import { getFieldControlClass } from "./FormField";
 
 export type SelectOption = string | { label: string; value: string };
 
@@ -18,12 +18,11 @@ export function Select({
   className = "",
   ...props
 }: SelectProps) {
-  const errorBorder = hasError ? "border-danger-border focus:border-brand" : "";
-
   return (
     <div className="relative">
       <select
-        className={`${FIELD_CONTROL_CLASS} appearance-none pr-9 cursor-pointer ${errorBorder} ${className}`}
+        aria-invalid={hasError || undefined}
+        className={`${getFieldControlClass(hasError)} appearance-none pr-9 cursor-pointer ${className}`}
         {...props}
       >
         {options.map((option) => {
@@ -45,4 +44,3 @@ export function Select({
     </div>
   );
 }
-

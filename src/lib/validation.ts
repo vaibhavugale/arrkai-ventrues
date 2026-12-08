@@ -92,8 +92,8 @@ export const productSchema = Yup.object({
   description: Yup.string().trim().required("Description is required."),
   category_id: Yup.string()
     .trim()
-    .matches(UUID_REGEX, "Enter a valid category UUID.")
-    .required("Category ID is required."),
+    .matches(UUID_REGEX, "Please select a valid category.")
+    .required("Please select a category."),
   listing_type: Yup.string()
     .oneOf(["FIXED_PRICE", "AUCTION", "AUCTION_WITH_BUY_NOW"])
     .required("Listing type is required."),
@@ -101,6 +101,9 @@ export const productSchema = Yup.object({
     .oneOf(["DRAFT", "ACTIVE", "INACTIVE"])
     .required("Status is required."),
   stock: Yup.number()
+    .transform((value, originalValue) =>
+      String(originalValue ?? "").trim() === "" ? undefined : value,
+    )
     .typeError("Stock must be an integer.")
     .integer("Stock must be an integer.")
     .min(0, "Stock cannot be negative.")
@@ -110,7 +113,10 @@ export const productSchema = Yup.object({
     then: (schema) =>
       schema
         .required("Price is required for Fixed Price listings.")
-        .test("gt-zero", "Price must be greater than 0.", (v) => parsePositiveNumber(v) > 0),
+        .test("gt-zero", "Price must be greater than 0.", (v) => {
+          if (!v || !String(v).trim()) return true;
+          return parsePositiveNumber(v) > 0;
+        }),
     otherwise: (schema) => schema.notRequired(),
   }),
   starting_price: Yup.string().when("listing_type", {
@@ -118,11 +124,10 @@ export const productSchema = Yup.object({
     then: (schema) =>
       schema
         .required("Starting price is required.")
-        .test(
-          "gt-zero",
-          "Starting price must be greater than 0.",
-          (v) => parsePositiveNumber(v) > 0,
-        ),
+        .test("gt-zero", "Starting price must be greater than 0.", (v) => {
+          if (!v || !String(v).trim()) return true;
+          return parsePositiveNumber(v) > 0;
+        }),
     otherwise: (schema) => schema.notRequired(),
   }),
   min_bid_increment: Yup.string().when("listing_type", {
@@ -130,11 +135,10 @@ export const productSchema = Yup.object({
     then: (schema) =>
       schema
         .required("Minimum bid increment is required.")
-        .test(
-          "gt-zero",
-          "Minimum bid increment must be greater than 0.",
-          (v) => parsePositiveNumber(v) > 0,
-        ),
+        .test("gt-zero", "Minimum bid increment must be greater than 0.", (v) => {
+          if (!v || !String(v).trim()) return true;
+          return parsePositiveNumber(v) > 0;
+        }),
     otherwise: (schema) => schema.notRequired(),
   }),
   buy_now_price: Yup.string().when("listing_type", {
@@ -142,15 +146,15 @@ export const productSchema = Yup.object({
     then: (schema) =>
       schema
         .required("Buy now price is required.")
-        .test(
-          "gt-zero",
-          "Buy now price must be greater than 0.",
-          (v) => parsePositiveNumber(v) > 0,
-        )
+        .test("gt-zero", "Buy now price must be greater than 0.", (v) => {
+          if (!v || !String(v).trim()) return true;
+          return parsePositiveNumber(v) > 0;
+        })
         .test(
           "gt-starting",
           "Buy now price must be greater than starting price.",
           function (v) {
+            if (!v || !String(v).trim()) return true;
             const buyNow = parsePositiveNumber(v);
             const start = parsePositiveNumber(this.parent.starting_price);
             if (Number.isNaN(buyNow) || Number.isNaN(start)) return true;
@@ -165,14 +169,14 @@ export const productSchema = Yup.object({
       schema
         .notRequired()
         .test("gt-zero-opt", "Reserve price must be greater than 0.", (v) => {
-          if (!v || !v.trim()) return true;
+          if (!v || !String(v).trim()) return true;
           return parsePositiveNumber(v) > 0;
         })
         .test(
           "gte-starting",
           "Reserve price must be at least the starting price.",
           function (v) {
-            if (!v || !v.trim()) return true;
+            if (!v || !String(v).trim()) return true;
             const reserve = parsePositiveNumber(v);
             const start = parsePositiveNumber(this.parent.starting_price);
             if (Number.isNaN(reserve) || Number.isNaN(start)) return true;
@@ -183,7 +187,7 @@ export const productSchema = Yup.object({
           "lte-buy-now",
           "Reserve price cannot exceed buy now price.",
           function (v) {
-            if (!v || !v.trim()) return true;
+            if (!v || !String(v).trim()) return true;
             if (this.parent.listing_type !== "AUCTION_WITH_BUY_NOW") return true;
             const reserve = parsePositiveNumber(v);
             const buyNow = parsePositiveNumber(this.parent.buy_now_price);
@@ -200,6 +204,23 @@ export const productSchema = Yup.object({
       (v) => isValidJsonObject(v ?? ""),
     )
     .default("{}"),
+});
+
+const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export const categorySchema = Yup.object({
+  name: Yup.string()
+    .trim()
+    .max(120, "Category name cannot exceed 120 characters.")
+    .required("Category name is required."),
+  slug: Yup.string()
+    .trim()
+    .test(
+      "valid-slug",
+      "Slug must contain only lowercase letters, numbers, and hyphens.",
+      (value) => !value || SLUG_REGEX.test(value),
+    )
+    .default(""),
 });
 
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -225,14 +246,34 @@ export function validateProductImageFile(file: File): string | null {
 }
 
 /**
- * Returns the field validation message only when the field has been touched.
+ * Returns the field validation message when the field has been touched or the form was submitted.
  */
 export function getFieldError<T>(
   touched: FormikTouched<T>,
   errors: FormikErrors<T>,
   field: keyof T,
+  submitCount = 0,
 ): string | undefined {
-  if (!touched[field]) return undefined;
+  if (!touched[field] && submitCount === 0) return undefined;
   const err = errors[field];
   return typeof err === "string" ? err : undefined;
+}
+
+/**
+ * Shorthand to read a touched-or-submitted field error directly from a Formik instance.
+ */
+export function getFormikFieldError<T>(
+  formik: {
+    touched: FormikTouched<T>;
+    errors: FormikErrors<T>;
+    submitCount: number;
+  },
+  field: keyof T,
+): string | undefined {
+  return getFieldError(
+    formik.touched,
+    formik.errors,
+    field,
+    formik.submitCount,
+  );
 }

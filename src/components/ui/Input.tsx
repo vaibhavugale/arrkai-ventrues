@@ -6,7 +6,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { FIELD_CONTROL_CLASS } from "./FormField";
+import { getFieldControlClass } from "./FormField";
 
 export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
   hasError?: boolean;
@@ -20,10 +20,10 @@ export function TextInput({
   className = "",
   ...props
 }: TextInputProps) {
-  const errorBorder = hasError ? "border-danger-border focus:border-brand" : "";
   return (
     <input
-      className={`${FIELD_CONTROL_CLASS} ${errorBorder} ${className}`}
+      aria-invalid={hasError || undefined}
+      className={`${getFieldControlClass(hasError)} ${className}`}
       {...props}
     />
   );
@@ -86,13 +86,12 @@ export function Textarea({
   rows = 3,
   ...props
 }: TextareaProps) {
-  const errorBorder = hasError ? "border-danger-border focus:border-brand" : "";
   return (
     <textarea
       rows={rows}
-      className={`${FIELD_CONTROL_CLASS} h-auto py-2.5 leading-relaxed ${errorBorder} ${className}`}
+      aria-invalid={hasError || undefined}
+      className={`${getFieldControlClass(hasError)} h-auto py-2.5 leading-relaxed ${className}`}
       {...props}
     />
   );
 }
-

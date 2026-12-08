@@ -1,7 +1,21 @@
 import type { ReactNode } from "react";
 
-export const FIELD_CONTROL_CLASS =
-  "w-full h-10 rounded-lg border border-edge-input bg-surface px-3.5 text-[13.5px] text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand/15 focus:border-brand transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
+export const FIELD_CONTROL_BASE_CLASS =
+  "w-full h-10 rounded-lg border bg-surface px-3.5 text-[13.5px] text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
+
+export const FIELD_CONTROL_DEFAULT_BORDER =
+  "border-edge-input focus:border-brand focus:ring-brand/15";
+
+export const FIELD_CONTROL_ERROR_BORDER =
+  "border-danger-text bg-danger-bg/30 focus:border-danger-text focus:ring-danger-text/15";
+
+export const FIELD_CONTROL_CLASS = `${FIELD_CONTROL_BASE_CLASS} ${FIELD_CONTROL_DEFAULT_BORDER}`;
+
+export function getFieldControlClass(hasError = false): string {
+  return `${FIELD_CONTROL_BASE_CLASS} ${
+    hasError ? FIELD_CONTROL_ERROR_BORDER : FIELD_CONTROL_DEFAULT_BORDER
+  }`;
+}
 
 export interface FormFieldProps {
   id: string;
@@ -33,11 +47,12 @@ export function FormField({
       </label>
       {children}
       {error ? (
-        <p className="mt-1 text-xs text-danger-text">{error}</p>
+        <p role="alert" className="mt-1.5 text-[12px] font-medium text-danger-text">
+          {error}
+        </p>
       ) : hint ? (
-        <p className="mt-1 text-xs text-ink-muted">{hint}</p>
+        <p className="mt-1.5 text-[12px] text-ink-muted">{hint}</p>
       ) : null}
     </div>
   );
 }
-
