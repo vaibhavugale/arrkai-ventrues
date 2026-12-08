@@ -30,4 +30,5 @@ export {
   type TextInputProps,
 } from "./Input";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+export { PaginationBar, type PaginationBarProps } from "./PaginationBar";
 export { Select, type SelectOption, type SelectProps } from "./Select";
