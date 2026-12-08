@@ -178,7 +178,7 @@ export function Sidebar() {
               </Link>
             ))}
 
-            {canManageCatalog &&
+            {isAdmin &&
               (collapsed ? (
                 <Link
                   href="/dashboard/masterdata/category"
