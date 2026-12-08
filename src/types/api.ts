@@ -87,7 +87,6 @@ export interface Product {
   listing_type: ListingType;
   price: string | null;
   starting_price: string | null;
-  reserve_price: string | null;
   buy_now_price: string | null;
   min_bid_increment: string | null;
   stock: number;
@@ -128,7 +127,6 @@ export interface CreateProductPayload {
   listing_type: ListingType;
   price?: string | number | null;
   starting_price?: string | number | null;
-  reserve_price?: string | number | null;
   buy_now_price?: string | number | null;
   min_bid_increment?: string | number | null;
   stock: number;

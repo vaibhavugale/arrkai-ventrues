@@ -42,7 +42,6 @@ interface ProductFormValues {
   stock: string;
   price: string;
   starting_price: string;
-  reserve_price: string;
   buy_now_price: string;
   min_bid_increment: string;
   specificationsJson: string;
@@ -71,7 +70,6 @@ function buildPricingPayload(
   CreateProductPayload,
   | "price"
   | "starting_price"
-  | "reserve_price"
   | "buy_now_price"
   | "min_bid_increment"
 > {
@@ -79,12 +77,10 @@ function buildPricingPayload(
     return { price: String(values.price ?? "").trim() };
   }
 
-  const reserve = String(values.reserve_price ?? "").trim();
   if (values.listing_type === "AUCTION") {
     return {
       starting_price: String(values.starting_price ?? "").trim(),
       min_bid_increment: String(values.min_bid_increment ?? "").trim(),
-      ...(reserve ? { reserve_price: reserve } : {}),
     };
   }
 
@@ -92,7 +88,6 @@ function buildPricingPayload(
     starting_price: String(values.starting_price ?? "").trim(),
     buy_now_price: String(values.buy_now_price ?? "").trim(),
     min_bid_increment: String(values.min_bid_increment ?? "").trim(),
-    ...(reserve ? { reserve_price: reserve } : {}),
   };
 }
 
@@ -107,7 +102,6 @@ function toInitialValues(product: Product | undefined): ProductFormValues {
       stock: "1",
       price: "",
       starting_price: "",
-      reserve_price: "",
       buy_now_price: "",
       min_bid_increment: "",
       specificationsJson: "{}",
@@ -124,8 +118,6 @@ function toInitialValues(product: Product | undefined): ProductFormValues {
     price: product.price != null ? String(product.price) : "",
     starting_price:
       product.starting_price != null ? String(product.starting_price) : "",
-    reserve_price:
-      product.reserve_price != null ? String(product.reserve_price) : "",
     buy_now_price:
       product.buy_now_price != null ? String(product.buy_now_price) : "",
     min_bid_increment:
@@ -147,7 +139,7 @@ export interface ProductFormProps {
  */
 export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
   const router = useRouter();
-  const handleBack = onBack ?? (() => router.push("/products"));
+  const handleBack = onBack ?? (() => router.push("/dashboard/products"));
   const isEdit = Boolean(productId);
 
   const {
@@ -262,7 +254,6 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
   const startingPriceError = getFormikFieldError(formik, "starting_price");
   const minBidError = getFormikFieldError(formik, "min_bid_increment");
   const buyNowError = getFormikFieldError(formik, "buy_now_price");
-  const reserveError = getFormikFieldError(formik, "reserve_price");
   const specsError = getFormikFieldError(formik, "specificationsJson");
 
   const validationErrors = Object.values(formik.errors).filter(
@@ -552,25 +543,6 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
                         />
                       </FormField>
                     )}
-
-                    <FormField
-                      id="product-reserve-price"
-                      label="Reserve price (optional)"
-                      error={reserveError}
-                    >
-                      <TextInput
-                        id="product-reserve-price"
-                        name="reserve_price"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="e.g. 400.00"
-                        value={formik.values.reserve_price}
-                        onChange={formik.handleChange}
-                        onBlur={formik.handleBlur}
-                        hasError={Boolean(reserveError)}
-                      />
-                    </FormField>
                   </>
                 )}
 

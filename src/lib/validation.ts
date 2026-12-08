@@ -163,40 +163,6 @@ export const productSchema = Yup.object({
         ),
     otherwise: (schema) => schema.notRequired(),
   }),
-  reserve_price: Yup.string().when("listing_type", {
-    is: (lt: string) => lt === "AUCTION" || lt === "AUCTION_WITH_BUY_NOW",
-    then: (schema) =>
-      schema
-        .notRequired()
-        .test("gt-zero-opt", "Reserve price must be greater than 0.", (v) => {
-          if (!v || !String(v).trim()) return true;
-          return parsePositiveNumber(v) > 0;
-        })
-        .test(
-          "gte-starting",
-          "Reserve price must be at least the starting price.",
-          function (v) {
-            if (!v || !String(v).trim()) return true;
-            const reserve = parsePositiveNumber(v);
-            const start = parsePositiveNumber(this.parent.starting_price);
-            if (Number.isNaN(reserve) || Number.isNaN(start)) return true;
-            return reserve >= start;
-          },
-        )
-        .test(
-          "lte-buy-now",
-          "Reserve price cannot exceed buy now price.",
-          function (v) {
-            if (!v || !String(v).trim()) return true;
-            if (this.parent.listing_type !== "AUCTION_WITH_BUY_NOW") return true;
-            const reserve = parsePositiveNumber(v);
-            const buyNow = parsePositiveNumber(this.parent.buy_now_price);
-            if (Number.isNaN(reserve) || Number.isNaN(buyNow)) return true;
-            return reserve <= buyNow;
-          },
-        ),
-    otherwise: (schema) => schema.notRequired(),
-  }),
   specificationsJson: Yup.string()
     .test(
       "valid-json-object",
