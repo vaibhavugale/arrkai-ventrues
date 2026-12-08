@@ -20,7 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { SidebarProductFilters } from "@/components/layout/SidebarProductFilters";
-import { Avatar, Badge, BrandLogo, Button } from "@/components/ui";
+import { Avatar, Badge, Button } from "@/components/ui";
 import { baseApi } from "@/store/api/baseApi";
 import { useGetCartQuery } from "@/store/api/cartApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -101,14 +101,9 @@ export function Sidebar() {
       <div className="flex-1 overflow-y-auto pb-4">
         <div
           className={`flex items-center pt-5 pb-5 ${
-            collapsed ? "justify-center px-3" : "justify-between px-5"
+            collapsed ? "justify-center px-3" : "justify-end px-5"
           }`}
         >
-          {!collapsed && (
-            <Link href="/" aria-label="Go to Storefront">
-              <BrandLogo />
-            </Link>
-          )}
           <Button
             variant="secondary"
             size="icon-sm"

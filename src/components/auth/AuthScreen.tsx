@@ -5,7 +5,6 @@ import { Form, Formik } from "formik";
 import { LogIn, UserPlus } from "lucide-react";
 import {
   Alert,
-  BrandLogo,
   Button,
   Card,
   FormField,
@@ -235,8 +234,7 @@ export function AuthScreen() {
   return (
     <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
       <Card variant="panel" className="w-full max-w-[440px] p-7">
-        <div className="flex items-center gap-3 mb-6">
-          <BrandLogo size={40} />
+        <div className="mb-6">
           <div>
             <h1 className="text-[19px] font-bold text-ink leading-tight">
               {mode === "login" ? "Welcome Back" : "Create Buyer Account"}

@@ -12,7 +12,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { AuthScreen } from "@/components/auth/AuthScreen";
-import { Alert, Avatar, Badge, BrandLogo, Button, Card } from "@/components/ui";
+import { Alert, Avatar, Badge, Button, Card } from "@/components/ui";
 import { baseApi } from "@/store/api/baseApi";
 import { useGetCartQuery } from "@/store/api/cartApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -63,9 +63,6 @@ export function StorefrontShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur-xs border-b border-edge">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <Link href="/" aria-label="Go to Storefront">
-              <BrandLogo />
-            </Link>
             <nav
               aria-label="Storefront"
               className="hidden sm:flex items-center gap-1"
