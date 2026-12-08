@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Database,
   LogOut,
   Package,
+  Tag,
   Users,
 } from "lucide-react";
 import { Avatar, BrandLogo, Button } from "@/components/ui";
 import { baseApi } from "@/store/api/baseApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { clearAuth } from "@/store/slices/authSlice";
-import { toggleSidebar } from "@/store/slices/uiSlice";
+import { logout } from "@/store/slices/authSlice";
+import { toggleMasterData, toggleSidebar } from "@/store/slices/uiSlice";
 import type { UserResponse } from "@/types/api";
 
 const NAV_ITEMS = [
@@ -32,6 +35,16 @@ const NAV_ITEMS = [
   },
 ];
 
+const MASTER_DATA_SUB_ITEMS = [
+  {
+    href: "/masterdata/category",
+    label: "Category",
+    icon: Tag,
+    isActive: (pathname: string) =>
+      pathname.startsWith("/masterdata/category"),
+  },
+];
+
 const ROLE_LABELS: Record<UserResponse["role"], string> = {
   SUPER_ADMIN: "Super Admin",
   ADMIN: "Admin",
@@ -40,20 +53,25 @@ const ROLE_LABELS: Record<UserResponse["role"], string> = {
 };
 
 /**
- * Collapsible navigation sidebar using Next.js App Router links and Redux state.
+ * Collapsible navigation sidebar with Users, Products, and expandable Master Data sub-tabs.
  */
 export function Sidebar() {
   const pathname = usePathname();
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const collapsed = useAppSelector((state) => state.ui.sidebarCollapsed);
+  const masterDataExpanded = useAppSelector(
+    (state) => state.ui.masterDataExpanded,
+  );
 
   if (!user) return null;
 
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
+  const isMasterDataActive = pathname.startsWith("/masterdata");
+  const showMasterDataItems = masterDataExpanded || isMasterDataActive;
 
   const handleLogout = () => {
-    dispatch(clearAuth());
+    dispatch(logout());
     dispatch(baseApi.util.resetApiState());
   };
 
@@ -112,6 +130,83 @@ export function Sidebar() {
               </Link>
             );
           })}
+
+          {/* Master Data group with Category sub-tab */}
+          {collapsed ? (
+            <Link
+              href="/masterdata/category"
+              title="Master Data"
+              className={`w-full flex items-center justify-center px-2.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors ${
+                isMasterDataActive
+                  ? "bg-brand text-on-brand shadow-xs"
+                  : "text-ink-secondary hover:bg-surface-subtle"
+              }`}
+            >
+              <Database
+                className={`w-[17px] h-[17px] shrink-0 ${
+                  isMasterDataActive ? "text-on-brand" : "text-ink-muted"
+                }`}
+                strokeWidth={1.9}
+              />
+            </Link>
+          ) : (
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => dispatch(toggleMasterData())}
+                aria-expanded={showMasterDataItems}
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors cursor-pointer ${
+                  isMasterDataActive
+                    ? "bg-surface-muted text-ink"
+                    : "text-ink-secondary hover:bg-surface-subtle"
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Database
+                    className={`w-[17px] h-[17px] shrink-0 ${
+                      isMasterDataActive ? "text-brand" : "text-ink-muted"
+                    }`}
+                    strokeWidth={1.9}
+                  />
+                  <span className="truncate">Master Data</span>
+                </span>
+                {showMasterDataItems ? (
+                  <ChevronDown className="w-4 h-4 text-ink-muted shrink-0" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
+                )}
+              </button>
+
+              {showMasterDataItems && (
+                <div className="ml-4 pl-3 border-l border-edge space-y-1">
+                  {MASTER_DATA_SUB_ITEMS.map(
+                    ({ href, label, icon: SubIcon, isActive }) => {
+                      const active = isActive(pathname);
+                      return (
+                        <Link
+                          key={href}
+                          href={href}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
+                            active
+                              ? "bg-brand text-on-brand shadow-xs"
+                              : "text-ink-secondary hover:bg-surface-subtle"
+                          }`}
+                        >
+                          <SubIcon
+                            className={`w-[15px] h-[15px] shrink-0 ${
+                              active ? "text-on-brand" : "text-ink-muted"
+                            }`}
+                            strokeWidth={1.9}
+                          />
+                          <span className="truncate">{label}</span>
+                        </Link>
+                      );
+                    },
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
       </div>
 
@@ -157,4 +252,3 @@ export function Sidebar() {
     </aside>
   );
 }
-
