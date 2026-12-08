@@ -50,7 +50,7 @@ export function useStorefrontProducts() {
       listing_type: filters.listing_type,
       sort_by: filters.sort_by,
       search: "",
-      status: canManageProducts ? filters.status : "ACTIVE",
+      status: "ACTIVE",
     },
     { skip: isAiSearchActive },
   );
@@ -86,7 +86,6 @@ export function useStorefrontProducts() {
     Boolean(filters.search) ||
     Boolean(filters.category_id) ||
     Boolean(filters.listing_type) ||
-    (canManageProducts && Boolean(filters.status)) ||
     filters.sort_by !== "newest";
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {

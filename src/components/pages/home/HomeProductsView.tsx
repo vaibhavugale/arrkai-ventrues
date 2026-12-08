@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   Eye,
   Package,
-  Pencil,
-  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -26,8 +24,6 @@ import {
   LISTING_FILTER_OPTIONS,
   LISTING_LABELS,
   SORT_OPTIONS,
-  STATUS_BADGE_VARIANT,
-  STATUS_FILTER_OPTIONS,
   formatProductPricing,
 } from "@/lib/productDisplay";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
@@ -36,7 +32,6 @@ import type {
   ListingType,
   Product,
   ProductSortBy,
-  ProductStatus,
 } from "@/types/api";
 
 function ProductQuickViewModal({
@@ -206,7 +201,6 @@ export function HomeProductsView() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const {
     filters,
-    canManageProducts,
     isAiSearchActive,
     submittedSearch,
     data,
@@ -221,7 +215,6 @@ export function HomeProductsView() {
     clearSearch,
     setCategoryId,
     setListingType,
-    setStatus,
     setSortBy,
     setPage,
     setPageSize,
@@ -243,16 +236,6 @@ export function HomeProductsView() {
                 : "Browse fixed-price and auction listings"}
           </p>
         </div>
-
-        {canManageProducts && (
-          <Button
-            variant="primary"
-            onClick={() => router.push("/dashboard/products/new")}
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-          >
-            Create Product
-          </Button>
-        )}
       </div>
 
       <Card className="p-4 space-y-3.5">
@@ -322,20 +305,6 @@ export function HomeProductsView() {
               className="h-9 text-xs"
             />
           </div>
-
-          {canManageProducts && (
-            <div className="w-full sm:w-36">
-              <Select
-                aria-label="Filter by status"
-                options={STATUS_FILTER_OPTIONS}
-                value={filters.status}
-                onChange={(e) =>
-                  setStatus(e.target.value as ProductStatus | "")
-                }
-                className="h-9 text-xs"
-              />
-            </div>
-          )}
 
           <div className="w-full sm:w-44">
             <Select
@@ -443,23 +412,12 @@ export function HomeProductsView() {
                           <Package className="w-10 h-10 text-ink-subtle" />
                         )}
                         <div className="absolute top-2.5 left-2.5">
-                          {canManageProducts ? (
-                            <Badge
-                              variant={STATUS_BADGE_VARIANT[product.status]}
-                              className="bg-surface/95"
-                            >
-                              {product.status}
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant={
-                                product.stock > 0 ? "success" : "danger"
-                              }
-                              className="bg-surface/95"
-                            >
-                              {product.stock > 0 ? "In Stock" : "Out of Stock"}
-                            </Badge>
-                          )}
+                          <Badge
+                            variant={product.stock > 0 ? "success" : "danger"}
+                            className="bg-surface/95"
+                          >
+                            {product.stock > 0 ? "In Stock" : "Out of Stock"}
+                          </Badge>
                         </div>
                         <div className="absolute top-2.5 right-2.5">
                           <Badge variant="neutral" className="bg-surface/95">
@@ -502,19 +460,6 @@ export function HomeProductsView() {
                         >
                           View
                         </Button>
-                        {canManageProducts && (
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() =>
-                              router.push(`/dashboard/products/${product.id}`)
-                            }
-                            aria-label={`Edit ${product.title}`}
-                            title="Edit product"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </Button>
-                        )}
                       </div>
                     </div>
                   </Card>

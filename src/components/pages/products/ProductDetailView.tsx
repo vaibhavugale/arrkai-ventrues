@@ -33,7 +33,6 @@ import {
   useGetProductRecommendationsQuery,
   usePlaceBidMutation,
 } from "@/store/api/productsApi";
-import { useAppSelector } from "@/store/hooks";
 
 function computeMinimumBid(
   startingPrice: string | null,
@@ -59,8 +58,6 @@ function computeMinimumBid(
 export function ProductDetailView() {
   const params = useParams<{ id: string }>();
   const productId = params?.id ?? "";
-  const user = useAppSelector((state) => state.auth.user);
-  const isBuyer = user?.role === "BUYER";
 
   const {
     data: product,
@@ -327,24 +324,7 @@ export function ProductDetailView() {
                   )}
                 </div>
 
-                {!user ? (
-                  <Card className="p-3.5 bg-surface-subtle text-xs text-ink-secondary">
-                    <Link
-                      href="/login"
-                      className="font-semibold text-brand underline hover:text-brand-hover"
-                    >
-                      Sign in as a Buyer
-                    </Link>{" "}
-                    to add items to cart or place bids.
-                  </Card>
-                ) : !isBuyer ? (
-                  <Card className="p-3.5 bg-surface-subtle text-xs text-ink-secondary">
-                    Signed in as {user.role}. Only Buyer accounts can place bids
-                    or add items to cart.
-                  </Card>
-                ) : null}
-
-                {isBuyer && product.listing_type === "FIXED_PRICE" && (
+                {product.listing_type === "FIXED_PRICE" && (
                   <div className="space-y-3 pt-2 border-t border-edge-subtle">
                     {canBuyFixed ? (
                       <>
@@ -394,7 +374,7 @@ export function ProductDetailView() {
                   </div>
                 )}
 
-                {isBuyer && canBuyNow && (
+                {canBuyNow && (
                   <div className="pt-2 border-t border-edge-subtle">
                     <Button
                       variant="secondary"
@@ -410,7 +390,7 @@ export function ProductDetailView() {
                   </div>
                 )}
 
-                {isBuyer && canPlaceBid && (
+                {canPlaceBid && (
                   <form
                     onSubmit={handlePlaceBid}
                     className="space-y-3 pt-3 border-t border-edge-subtle"
