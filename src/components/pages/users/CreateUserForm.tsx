@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useFormik } from "formik";
+import { Form, Formik } from "formik";
 import { Save } from "lucide-react";
 import {
   Alert,
@@ -63,58 +63,63 @@ export function CreateUserForm({ onBack, onCreated }: CreateUserFormProps) {
     message: string;
   } | null>(null);
 
-  const formik = useFormik<CreateUserFormValues>({
-    initialValues: INITIAL_VALUES,
-    validationSchema: createUserSchema,
-    onSubmit: async (values, { resetForm, setSubmitting }) => {
-      setFeedback(null);
-      try {
-        const created = await adminCreateUser({
-          name: values.name.trim(),
-          email: values.email.trim(),
-          password: values.password,
-          role: values.role,
-          isActive: values.status === "Active",
-        }).unwrap();
-
-        resetForm();
-        setFeedback({
-          type: "success",
-          message: `User "${created.name}" (${created.role}) created.`,
-        });
-        onCreated?.(created);
-      } catch (err) {
-        setFeedback({
-          type: "error",
-          message: getRtkErrorMessage(err, "Failed to create user."),
-        });
-      } finally {
-        setSubmitting(false);
-      }
-    },
-  });
-
-  const nameError = getFieldError(formik.touched, formik.errors, "name");
-  const emailError = getFieldError(formik.touched, formik.errors, "email");
-  const roleError = getFieldError(formik.touched, formik.errors, "role");
-  const statusError = getFieldError(formik.touched, formik.errors, "status");
-  const passwordError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "password",
-  );
-  const confirmError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "confirmPassword",
-  );
-
   return (
-    <form
-      onSubmit={formik.handleSubmit}
-      className="flex flex-col h-full"
-      noValidate
+    <Formik<CreateUserFormValues>
+      initialValues={INITIAL_VALUES}
+      validationSchema={createUserSchema}
+      onSubmit={async (values, { resetForm, setSubmitting }) => {
+        setFeedback(null);
+        try {
+          const created = await adminCreateUser({
+            name: values.name.trim(),
+            email: values.email.trim(),
+            password: values.password,
+            role: values.role,
+            isActive: values.status === "Active",
+          }).unwrap();
+
+          resetForm();
+          setFeedback({
+            type: "success",
+            message: `User "${created.name}" (${created.role}) created.`,
+          });
+          onCreated?.(created);
+        } catch (err) {
+          setFeedback({
+            type: "error",
+            message: getRtkErrorMessage(err, "Failed to create user."),
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      }}
     >
+      {(formik) => {
+        const nameError = getFieldError(formik.touched, formik.errors, "name");
+        const emailError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "email",
+        );
+        const roleError = getFieldError(formik.touched, formik.errors, "role");
+        const statusError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "status",
+        );
+        const passwordError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "password",
+        );
+        const confirmError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "confirmPassword",
+        );
+
+        return (
+          <Form className="flex flex-col h-full" noValidate>
       <div className="px-7 pt-5 pb-3 border-b border-edge-divider">
         <Breadcrumb
           items={[
@@ -247,7 +252,10 @@ export function CreateUserForm({ onBack, onCreated }: CreateUserFormProps) {
           </div>
         </Card>
       </div>
-    </form>
+          </Form>
+        );
+      }}
+    </Formik>
   );
 }
 

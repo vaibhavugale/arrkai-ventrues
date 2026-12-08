@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useFormik } from "formik";
+import { Form, Formik } from "formik";
 import { Save } from "lucide-react";
 import {
   Alert,
@@ -61,44 +61,6 @@ export function EditUserForm({ userId, onBack, onUpdated }: EditUserFormProps) {
 
   const isSelf = currentUser?.id === userId;
 
-  const formik = useFormik({
-    enableReinitialize: true,
-    initialValues: {
-      name: targetUser?.name ?? "",
-      role: (targetUser?.role ?? "BUYER") as UserRole,
-      isActive: targetUser?.is_active ?? true,
-    },
-    validationSchema: editUserSchema,
-    onSubmit: async (values, { setSubmitting }) => {
-      setFeedback(null);
-      try {
-        const updated = await updateUser({
-          userId,
-          payload: {
-            name: values.name.trim(),
-            role: values.role,
-            is_active: values.isActive,
-          },
-        }).unwrap();
-        setFeedback({
-          type: "success",
-          message: `Updated "${updated.name}" successfully.`,
-        });
-        onUpdated?.(updated);
-      } catch (err) {
-        setFeedback({
-          type: "error",
-          message: getRtkErrorMessage(err, "Failed to update user."),
-        });
-      } finally {
-        setSubmitting(false);
-      }
-    },
-  });
-
-  const nameError = getFieldError(formik.touched, formik.errors, "name");
-  const roleError = getFieldError(formik.touched, formik.errors, "role");
-
   const activeAlert =
     feedback ??
     (loadError
@@ -109,11 +71,46 @@ export function EditUserForm({ userId, onBack, onUpdated }: EditUserFormProps) {
       : null);
 
   return (
-    <form
-      onSubmit={formik.handleSubmit}
-      className="flex flex-col h-full"
-      noValidate
+    <Formik
+      enableReinitialize
+      initialValues={{
+        name: targetUser?.name ?? "",
+        role: (targetUser?.role ?? "BUYER") as UserRole,
+        isActive: targetUser?.is_active ?? true,
+      }}
+      validationSchema={editUserSchema}
+      onSubmit={async (values, { setSubmitting }) => {
+        setFeedback(null);
+        try {
+          const updated = await updateUser({
+            userId,
+            payload: {
+              name: values.name.trim(),
+              role: values.role,
+              is_active: values.isActive,
+            },
+          }).unwrap();
+          setFeedback({
+            type: "success",
+            message: `Updated "${updated.name}" successfully.`,
+          });
+          onUpdated?.(updated);
+        } catch (err) {
+          setFeedback({
+            type: "error",
+            message: getRtkErrorMessage(err, "Failed to update user."),
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      }}
     >
+      {(formik) => {
+        const nameError = getFieldError(formik.touched, formik.errors, "name");
+        const roleError = getFieldError(formik.touched, formik.errors, "role");
+
+        return (
+          <Form className="flex flex-col h-full" noValidate>
       <div className="px-7 pt-5 pb-3 border-b border-edge-divider">
         <Breadcrumb
           items={[
@@ -258,7 +255,10 @@ export function EditUserForm({ userId, onBack, onUpdated }: EditUserFormProps) {
           )}
         </Card>
       </div>
-    </form>
+          </Form>
+        );
+      }}
+    </Formik>
   );
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   ShoppingCart,
   Zap,
 } from "lucide-react";
+import { SimilarProductsSection } from "@/components/pages/products/SimilarProductsSection";
 import {
   Alert,
   Badge,
@@ -20,20 +21,19 @@ import {
   FormField,
   TextInput,
 } from "@/components/ui";
+import { useAuctionSocket } from "@/hooks/useAuctionSocket";
+import { useCountdown } from "@/hooks/useCountdown";
 import { LISTING_LABELS, formatProductPricing } from "@/lib/productDisplay";
-import { API_BASE } from "@/store/api/baseApi";
 import { useAddToCartMutation } from "@/store/api/cartApi";
 import { useListCategoriesQuery } from "@/store/api/categoriesApi";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
 import {
-  productsApi,
   useGetBidHistoryQuery,
   useGetProductByIdQuery,
   useGetProductRecommendationsQuery,
   usePlaceBidMutation,
 } from "@/store/api/productsApi";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import type { AuctionStatus } from "@/types/api";
+import { useAppSelector } from "@/store/hooks";
 
 function computeMinimumBid(
   startingPrice: string | null,
@@ -53,28 +53,12 @@ function computeMinimumBid(
   return "1.00";
 }
 
-function formatCountdown(endTimeIso: string | null | undefined, nowMs: number): string {
-  if (!endTimeIso) return "—";
-  const diff = new Date(endTimeIso).getTime() - nowMs;
-  if (Number.isNaN(diff)) return "—";
-  if (diff <= 0) return "Ended";
-  const totalSec = Math.floor(diff / 1000);
-  const days = Math.floor(totalSec / 86400);
-  const hours = Math.floor((totalSec % 86400) / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  if (days > 0) return `${days}d ${hours}h ${mins}m`;
-  if (hours > 0) return `${hours}h ${mins}m ${secs}s`;
-  return `${mins}m ${secs}s`;
-}
-
 /**
- * Public product detail page with live SSE auction updates, bidding, bid history, and Add to Cart.
+ * Public product detail page with live WebSocket auction updates, bidding, bid history, and Add to Cart.
  */
 export function ProductDetailView() {
   const params = useParams<{ id: string }>();
   const productId = params?.id ?? "";
-  const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const isBuyer = user?.role === "BUYER";
 
@@ -105,101 +89,13 @@ export function ProductDetailView() {
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [bidAmount, setBidAmount] = useState("");
-  const [liveNotice, setLiveNotice] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const [liveAuctionPatch, setLiveAuctionPatch] = useState<{
-    highest_bid?: string | null;
-    auction_end_time?: string | null;
-    auction_status?: AuctionStatus | null;
-    winner_id?: string | null;
-  }>({});
-
-  useEffect(() => {
-    if (!isAuction) return;
-    const interval = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [isAuction]);
-
-  useEffect(() => {
-    if (!productId || !isAuction) return;
-    const wsBase = API_BASE.replace(/^http/, "ws");
-    const ws = new WebSocket(`${wsBase}/products/${productId}/ws`);
-
-    ws.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data) as {
-          event: "bid_placed" | "auction_extended" | "auction_closed";
-          data: {
-            product_id: string;
-            highest_bid?: string;
-            bidder_name?: string;
-            auction_end_time?: string;
-            auction_status?: AuctionStatus;
-            winner_id?: string | null;
-            bought_now?: boolean;
-          };
-        };
-
-        if (msg.event === "bid_placed") {
-          setLiveAuctionPatch((prev) => ({
-            ...prev,
-            highest_bid: msg.data.highest_bid ?? prev.highest_bid,
-            auction_end_time:
-              msg.data.auction_end_time ?? prev.auction_end_time,
-          }));
-          setLiveNotice(
-            `New bid ${msg.data.highest_bid ?? ""} placed by ${msg.data.bidder_name ?? "a buyer"}`,
-          );
-          dispatch(
-            productsApi.util.invalidateTags([
-              { type: "Bids", id: productId },
-              { type: "Product", id: productId },
-            ]),
-          );
-        } else if (msg.event === "auction_extended") {
-          setLiveAuctionPatch((prev) => ({
-            ...prev,
-            auction_end_time:
-              msg.data.auction_end_time ?? prev.auction_end_time,
-          }));
-          setLiveNotice(
-            "Anti-sniping triggered: auction extended by 2 minutes.",
-          );
-          dispatch(
-            productsApi.util.invalidateTags([
-              { type: "Product", id: productId },
-            ]),
-          );
-        } else if (msg.event === "auction_closed") {
-          setLiveAuctionPatch((prev) => ({
-            ...prev,
-            auction_status: msg.data.auction_status ?? prev.auction_status,
-            winner_id: msg.data.winner_id ?? prev.winner_id,
-            highest_bid: msg.data.highest_bid ?? prev.highest_bid,
-          }));
-          setLiveNotice(
-            `Auction closed (${msg.data.auction_status ?? "ENDED"}).`,
-          );
-          dispatch(
-            productsApi.util.invalidateTags([
-              { type: "Product", id: productId },
-              { type: "Bids", id: productId },
-              "MyWins",
-            ]),
-          );
-        }
-      } catch {
-        // Ignore malformed WebSocket messages
-      }
-    };
-
-    return () => {
-      ws.close();
-    };
-  }, [productId, isAuction, dispatch]);
+  const { liveAuctionPatch, liveNotice } = useAuctionSocket(
+    productId,
+    isAuction,
+  );
 
   const categoryName = product
     ? categoriesData?.items.find((c) => c.id === product.category_id)?.name
@@ -225,6 +121,7 @@ export function ProductDetailView() {
     bidHistory?.auction_status ??
     product?.auction_status ??
     null;
+  const countdownText = useCountdown(currentEndTime, isAuction);
 
   const minRequiredBid = product
     ? computeMinimumBid(
@@ -414,7 +311,7 @@ export function ProductDetailView() {
                     <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-ink-muted">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5 text-brand" />
-                        {formatCountdown(currentEndTime, nowMs)}
+                        {countdownText}
                       </span>
                       <span className="inline-flex items-center gap-1 text-brand font-medium">
                         <Radio className="w-3.5 h-3.5" />
@@ -581,72 +478,8 @@ export function ProductDetailView() {
             </div>
           </div>
 
-          {recommendations && recommendations.items.length > 0 && (
-            <section className="pt-4 border-t border-edge-subtle space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[18px] font-bold text-ink">
-                  Similar Products
-                </h2>
-                <Badge variant="neutral">
-                  {recommendations.strategy === "semantic"
-                    ? "AI Recommended"
-                    : "Same Category"}
-                </Badge>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {recommendations.items.map((item) => {
-                  const itemImg =
-                    item.images.find((i) => i.is_primary) ?? item.images[0];
-                  return (
-                    <Link
-                      key={item.id}
-                      href={`/products/${item.id}`}
-                      className="block group"
-                    >
-                      <Card className="overflow-hidden h-full flex flex-col justify-between group-hover:border-brand/40 transition-colors">
-                        <div>
-                          <div className="relative h-44 bg-surface-muted border-b border-edge flex items-center justify-center overflow-hidden">
-                            {itemImg ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={itemImg.image_url}
-                                alt={item.title}
-                                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
-                              />
-                            ) : (
-                              <Package className="w-8 h-8 text-ink-subtle" />
-                            )}
-                            <div className="absolute top-2 right-2">
-                              <Badge variant="neutral" className="bg-surface/95">
-                                {LISTING_LABELS[item.listing_type]}
-                              </Badge>
-                            </div>
-                          </div>
-                          <div className="p-3.5 space-y-1">
-                            <h3 className="text-[14.5px] font-bold text-ink line-clamp-1 group-hover:text-brand transition-colors">
-                              {item.title}
-                            </h3>
-                            <p className="text-[12px] text-ink-muted line-clamp-2">
-                              {item.description}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="px-3.5 py-2.5 border-t border-edge-subtle bg-surface-subtle/40 flex items-center justify-between">
-                          <span className="text-[13.5px] font-bold text-ink">
-                            {formatProductPricing(item)}
-                          </span>
-                          <Badge
-                            variant={item.stock > 0 ? "success" : "danger"}
-                          >
-                            {item.stock > 0 ? "In Stock" : "Out of Stock"}
-                          </Badge>
-                        </div>
-                      </Card>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
+          {recommendations && (
+            <SimilarProductsSection recommendations={recommendations} />
           )}
         </div>
       )}

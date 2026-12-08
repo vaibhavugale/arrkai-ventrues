@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useFormik } from "formik";
+import { Form, Formik } from "formik";
 import { Save } from "lucide-react";
 import {
   Alert,
@@ -38,75 +38,72 @@ export function ProfileView() {
     message: string;
   } | null>(null);
 
-  const formik = useFormik({
-    enableReinitialize: true,
-    initialValues: {
-      name: user?.name ?? "",
-      password: "",
-      confirmPassword: "",
-    },
-    validationSchema: profileSchema,
-    onSubmit: async (values, { resetForm, setSubmitting }) => {
-      setFeedback(null);
-      const trimmedName = values.name.trim();
-      const hasNameChange = trimmedName !== (user?.name ?? "");
-      const hasPasswordChange = values.password.length > 0;
-
-      if (!hasNameChange && !hasPasswordChange) {
-        setFeedback({
-          type: "error",
-          message: "Update your name or enter a new password to save.",
-        });
-        setSubmitting(false);
-        return;
-      }
-
-      try {
-        const updated = await updateMyProfile({
-          ...(hasNameChange ? { name: trimmedName } : {}),
-          ...(hasPasswordChange ? { password: values.password } : {}),
-        }).unwrap();
-
-        resetForm({
-          values: {
-            name: updated.name,
-            password: "",
-            confirmPassword: "",
-          },
-        });
-        setFeedback({
-          type: "success",
-          message: "Your profile has been updated.",
-        });
-      } catch (err) {
-        setFeedback({
-          type: "error",
-          message: getRtkErrorMessage(err, "Failed to update profile."),
-        });
-      } finally {
-        setSubmitting(false);
-      }
-    },
-  });
-
-  const nameError = getFieldError(formik.touched, formik.errors, "name");
-  const passwordError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "password",
-  );
-  const confirmError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "confirmPassword",
-  );
-
   return (
-    <form
-      onSubmit={formik.handleSubmit}
-      className="flex flex-col h-full"
-      noValidate
+    <Formik
+      enableReinitialize
+      initialValues={{
+        name: user?.name ?? "",
+        password: "",
+        confirmPassword: "",
+      }}
+      validationSchema={profileSchema}
+      onSubmit={async (values, { resetForm, setSubmitting }) => {
+        setFeedback(null);
+        const trimmedName = values.name.trim();
+        const hasNameChange = trimmedName !== (user?.name ?? "");
+        const hasPasswordChange = values.password.length > 0;
+
+        if (!hasNameChange && !hasPasswordChange) {
+          setFeedback({
+            type: "error",
+            message: "Update your name or enter a new password to save.",
+          });
+          setSubmitting(false);
+          return;
+        }
+
+        try {
+          const updated = await updateMyProfile({
+            ...(hasNameChange ? { name: trimmedName } : {}),
+            ...(hasPasswordChange ? { password: values.password } : {}),
+          }).unwrap();
+
+          resetForm({
+            values: {
+              name: updated.name,
+              password: "",
+              confirmPassword: "",
+            },
+          });
+          setFeedback({
+            type: "success",
+            message: "Your profile has been updated.",
+          });
+        } catch (err) {
+          setFeedback({
+            type: "error",
+            message: getRtkErrorMessage(err, "Failed to update profile."),
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      }}
     >
+      {(formik) => {
+        const nameError = getFieldError(formik.touched, formik.errors, "name");
+        const passwordError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "password",
+        );
+        const confirmError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "confirmPassword",
+        );
+
+        return (
+          <Form className="flex flex-col h-full" noValidate>
       <div className="px-7 pt-5 pb-3 border-b border-edge-divider">
         <Breadcrumb items={[{ label: "My Profile", active: true }]} />
       </div>
@@ -206,7 +203,10 @@ export function ProfileView() {
           </div>
         </Card>
       </div>
-    </form>
+          </Form>
+        );
+      }}
+    </Formik>
   );
 }
 

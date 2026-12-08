@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Eye,
@@ -22,6 +22,7 @@ import {
   Select,
   TextInput,
 } from "@/components/ui";
+import { useStorefrontProducts } from "@/hooks/useStorefrontProducts";
 import {
   LISTING_FILTER_OPTIONS,
   LISTING_LABELS,
@@ -30,27 +31,9 @@ import {
   STATUS_FILTER_OPTIONS,
   formatProductPricing,
 } from "@/lib/productDisplay";
-import { useListCategoriesQuery } from "@/store/api/categoriesApi";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
-import {
-  useAiSearchProductsQuery,
-  useGetProductByIdQuery,
-  useListProductsQuery,
-} from "@/store/api/productsApi";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import {
-  resetHomeFilters,
-  setHomeCategoryId,
-  setHomeDraftSearch,
-  setHomeListingType,
-  setHomePage,
-  setHomePageSize,
-  setHomeSearch,
-  setHomeSortBy,
-  setHomeStatus,
-} from "@/store/slices/homeProductsSlice";
+import { useGetProductByIdQuery } from "@/store/api/productsApi";
 import type {
-  AISearchFilters,
   ListingType,
   Product,
   ProductSortBy,
@@ -216,97 +199,36 @@ function ProductQuickViewModal({
   );
 }
 
-function buildAiFilterChips(aiFilters: AISearchFilters): string[] {
-  const chips: string[] = [];
-  if (aiFilters.category) chips.push(`Category: ${aiFilters.category}`);
-  if (aiFilters.listing_type) {
-    const label =
-      LISTING_LABELS[aiFilters.listing_type as ListingType] ??
-      aiFilters.listing_type;
-    chips.push(`Type: ${label}`);
-  }
-  if (aiFilters.min_price != null) chips.push(`Min: ${aiFilters.min_price}`);
-  if (aiFilters.max_price != null) chips.push(`Max: ${aiFilters.max_price}`);
-  if (aiFilters.sort_by) chips.push(`Sort: ${aiFilters.sort_by}`);
-  return chips;
-}
-
 /**
  * Public e-commerce product grid rendered on `/`, using AI search for queries and Redux filters for browsing.
  */
 export function HomeProductsView() {
   const router = useRouter();
-  const dispatch = useAppDispatch();
-  const user = useAppSelector((state) => state.auth.user);
-  const filters = useAppSelector((state) => state.homeProducts);
-  const canManageProducts = Boolean(user && user.role !== "BUYER");
-
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-
-  const { data: categoriesData } = useListCategoriesQuery({
-    page: 1,
-    page_size: 100,
-  });
-
-  const submittedSearch = filters.search.trim();
-  const isAiSearchActive = Boolean(submittedSearch);
-
-  const listQuery = useListProductsQuery(
-    {
-      page: filters.page,
-      page_size: filters.page_size,
-      category_id: filters.category_id,
-      listing_type: filters.listing_type,
-      sort_by: filters.sort_by,
-      search: "",
-      status: canManageProducts ? filters.status : "ACTIVE",
-    },
-    { skip: isAiSearchActive },
-  );
-
-  const aiQuery = useAiSearchProductsQuery(
-    {
-      query: submittedSearch,
-      page: filters.page,
-      page_size: filters.page_size,
-    },
-    { skip: !isAiSearchActive },
-  );
-
-  const data = isAiSearchActive ? aiQuery.data : listQuery.data;
-  const error = isAiSearchActive ? aiQuery.error : listQuery.error;
-  const loading = isAiSearchActive
-    ? aiQuery.isLoading || aiQuery.isFetching
-    : listQuery.isLoading || listQuery.isFetching;
-
-  const aiFilterChips =
-    isAiSearchActive && aiQuery.data
-      ? buildAiFilterChips(aiQuery.data.filters)
-      : [];
-
-  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    dispatch(setHomeSearch(filters.draftSearch));
-  };
-
-  const categoryNamesById = new Map(
-    (categoriesData?.items ?? []).map((cat) => [cat.id, cat.name]),
-  );
-
-  const categoryOptions = [
-    { label: "All Categories", value: "" },
-    ...(categoriesData?.items ?? []).map((cat) => ({
-      label: cat.name,
-      value: cat.id,
-    })),
-  ];
-
-  const hasActiveFilters =
-    Boolean(filters.search) ||
-    Boolean(filters.category_id) ||
-    Boolean(filters.listing_type) ||
-    (canManageProducts && Boolean(filters.status)) ||
-    filters.sort_by !== "newest";
+  const {
+    filters,
+    canManageProducts,
+    isAiSearchActive,
+    submittedSearch,
+    data,
+    aiData,
+    error,
+    loading,
+    aiFilterChips,
+    categoryNamesById,
+    categoryOptions,
+    hasActiveFilters,
+    handleSearchSubmit,
+    setDraftSearch,
+    clearSearch,
+    setCategoryId,
+    setListingType,
+    setStatus,
+    setSortBy,
+    setPage,
+    setPageSize,
+    resetFilters,
+  } = useStorefrontProducts();
 
   return (
     <div className="space-y-6">
@@ -316,8 +238,8 @@ export function HomeProductsView() {
             Explore Products
           </h1>
           <p className="text-[13.5px] text-ink-muted">
-            {isAiSearchActive && aiQuery.data
-              ? `${aiQuery.data.total} ${aiQuery.data.total === 1 ? "result" : "results"} for "${aiQuery.data.query}"`
+            {isAiSearchActive && aiData
+              ? `${aiData.total} ${aiData.total === 1 ? "result" : "results"} for "${aiData.query}"`
               : data
                 ? `${data.total} ${data.total === 1 ? "product" : "products"} available`
                 : "Browse fixed-price and auction listings"}
@@ -351,13 +273,13 @@ export function HomeProductsView() {
               aria-label="Search products with AI"
               placeholder='Search products with AI (e.g. "gaming laptop under 1000")...'
               value={filters.draftSearch}
-              onChange={(e) => dispatch(setHomeDraftSearch(e.target.value))}
+              onChange={(e) => setDraftSearch(e.target.value)}
               className="pl-10 pr-9"
             />
             {filters.draftSearch && (
               <button
                 type="button"
-                onClick={() => dispatch(setHomeSearch(""))}
+                onClick={clearSearch}
                 aria-label="Clear search"
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition-colors cursor-pointer"
               >
@@ -386,7 +308,7 @@ export function HomeProductsView() {
               aria-label="Filter by category"
               options={categoryOptions}
               value={filters.category_id}
-              onChange={(e) => dispatch(setHomeCategoryId(e.target.value))}
+              onChange={(e) => setCategoryId(e.target.value)}
               className="h-9 text-xs"
             />
           </div>
@@ -397,7 +319,7 @@ export function HomeProductsView() {
               options={LISTING_FILTER_OPTIONS}
               value={filters.listing_type}
               onChange={(e) =>
-                dispatch(setHomeListingType(e.target.value as ListingType | ""))
+                setListingType(e.target.value as ListingType | "")
               }
               className="h-9 text-xs"
             />
@@ -410,7 +332,7 @@ export function HomeProductsView() {
                 options={STATUS_FILTER_OPTIONS}
                 value={filters.status}
                 onChange={(e) =>
-                  dispatch(setHomeStatus(e.target.value as ProductStatus | ""))
+                  setStatus(e.target.value as ProductStatus | "")
                 }
                 className="h-9 text-xs"
               />
@@ -422,9 +344,7 @@ export function HomeProductsView() {
               aria-label="Sort products"
               options={SORT_OPTIONS}
               value={filters.sort_by}
-              onChange={(e) =>
-                dispatch(setHomeSortBy(e.target.value as ProductSortBy))
-              }
+              onChange={(e) => setSortBy(e.target.value as ProductSortBy)}
               className="h-9 text-xs"
             />
           </div>
@@ -433,7 +353,7 @@ export function HomeProductsView() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => dispatch(resetHomeFilters())}
+              onClick={resetFilters}
               leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
               className="h-9 text-xs ml-auto"
             >
@@ -443,15 +363,15 @@ export function HomeProductsView() {
         </div>
       </Card>
 
-        {isAiSearchActive && aiQuery.data && (
+        {isAiSearchActive && aiData && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-surface-subtle/60 px-3.5 py-2 text-xs">
             <Badge
               variant={
-                aiQuery.data.search_mode === "semantic" ? "brand" : "neutral"
+                aiData.search_mode === "semantic" ? "brand" : "neutral"
               }
             >
               <Sparkles className="w-3 h-3 mr-1" />
-              {aiQuery.data.search_mode === "semantic"
+              {aiData.search_mode === "semantic"
                 ? "AI Semantic Search"
                 : "Keyword Fallback"}
             </Badge>
@@ -487,7 +407,7 @@ export function HomeProductsView() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => dispatch(setHomeSearch(""))}
+                  onClick={clearSearch}
                   leftIcon={<X className="w-3.5 h-3.5" />}
                 >
                   Clear Search
@@ -496,7 +416,7 @@ export function HomeProductsView() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => dispatch(resetHomeFilters())}
+                onClick={resetFilters}
                 leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
               >
                 Reset Filters
@@ -619,8 +539,8 @@ export function HomeProductsView() {
               total={data.total}
               pageSize={filters.page_size}
               loading={loading}
-              onPageChange={(nextPage) => dispatch(setHomePage(nextPage))}
-              onPageSizeChange={(nextSize) => dispatch(setHomePageSize(nextSize))}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
             />
           </>
         )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useFormik } from "formik";
+import { Form, Formik } from "formik";
 import { LogIn, UserPlus } from "lucide-react";
 import {
   Alert,
@@ -24,33 +24,38 @@ type AuthMode = "login" | "register";
 function LoginForm({ onError }: { onError: (message: string | null) => void }) {
   const [login] = useLoginMutation();
 
-  const formik = useFormik({
-    initialValues: { email: "", password: "" },
-    validationSchema: loginSchema,
-    onSubmit: async (values, { setSubmitting }) => {
-      onError(null);
-      try {
-        await login({
-          email: values.email.trim(),
-          password: values.password,
-        }).unwrap();
-      } catch (err) {
-        onError(getRtkErrorMessage(err, "Failed to sign in."));
-      } finally {
-        setSubmitting(false);
-      }
-    },
-  });
-
-  const emailError = getFieldError(formik.touched, formik.errors, "email");
-  const passwordError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "password",
-  );
-
   return (
-    <form onSubmit={formik.handleSubmit} className="space-y-4" noValidate>
+    <Formik
+      initialValues={{ email: "", password: "" }}
+      validationSchema={loginSchema}
+      onSubmit={async (values, { setSubmitting }) => {
+        onError(null);
+        try {
+          await login({
+            email: values.email.trim(),
+            password: values.password,
+          }).unwrap();
+        } catch (err) {
+          onError(getRtkErrorMessage(err, "Failed to sign in."));
+        } finally {
+          setSubmitting(false);
+        }
+      }}
+    >
+      {(formik) => {
+        const emailError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "email",
+        );
+        const passwordError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "password",
+        );
+
+        return (
+          <Form className="space-y-4" noValidate>
       <FormField id="login-email" label="Email" error={emailError}>
         <TextInput
           id="login-email"
@@ -85,7 +90,10 @@ function LoginForm({ onError }: { onError: (message: string | null) => void }) {
       >
         {formik.isSubmitting ? "Signing in..." : "Sign In"}
       </Button>
-    </form>
+          </Form>
+        );
+      }}
+    </Formik>
   );
 }
 
@@ -96,45 +104,50 @@ function RegisterForm({
 }) {
   const [registerAccount] = useRegisterAccountMutation();
 
-  const formik = useFormik({
-    initialValues: {
-      name: "",
-      email: "",
-      password: "",
-      confirmPassword: "",
-    },
-    validationSchema: registerSchema,
-    onSubmit: async (values, { setSubmitting }) => {
-      onError(null);
-      try {
-        await registerAccount({
-          name: values.name.trim(),
-          email: values.email.trim(),
-          password: values.password,
-        }).unwrap();
-      } catch (err) {
-        onError(getRtkErrorMessage(err, "Failed to register account."));
-      } finally {
-        setSubmitting(false);
-      }
-    },
-  });
-
-  const nameError = getFieldError(formik.touched, formik.errors, "name");
-  const emailError = getFieldError(formik.touched, formik.errors, "email");
-  const passwordError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "password",
-  );
-  const confirmError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "confirmPassword",
-  );
-
   return (
-    <form onSubmit={formik.handleSubmit} className="space-y-4" noValidate>
+    <Formik
+      initialValues={{
+        name: "",
+        email: "",
+        password: "",
+        confirmPassword: "",
+      }}
+      validationSchema={registerSchema}
+      onSubmit={async (values, { setSubmitting }) => {
+        onError(null);
+        try {
+          await registerAccount({
+            name: values.name.trim(),
+            email: values.email.trim(),
+            password: values.password,
+          }).unwrap();
+        } catch (err) {
+          onError(getRtkErrorMessage(err, "Failed to register account."));
+        } finally {
+          setSubmitting(false);
+        }
+      }}
+    >
+      {(formik) => {
+        const nameError = getFieldError(formik.touched, formik.errors, "name");
+        const emailError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "email",
+        );
+        const passwordError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "password",
+        );
+        const confirmError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "confirmPassword",
+        );
+
+        return (
+          <Form className="space-y-4" noValidate>
       <FormField id="register-name" label="Full name" error={nameError}>
         <TextInput
           id="register-name"
@@ -200,7 +213,10 @@ function RegisterForm({
       >
         {formik.isSubmitting ? "Creating account..." : "Create Account"}
       </Button>
-    </form>
+          </Form>
+        );
+      }}
+    </Formik>
   );
 }
 

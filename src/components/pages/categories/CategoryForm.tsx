@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useFormik } from "formik";
+import { Form, Formik } from "formik";
 import { Save } from "lucide-react";
 import {
   Alert,
@@ -52,51 +52,6 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
 
   const handleBack = () => router.push("/dashboard/masterdata/category");
 
-  const formik = useFormik({
-    enableReinitialize: true,
-    initialValues: {
-      name: loadedCategory?.name ?? "",
-      slug: loadedCategory?.slug ?? "",
-    },
-    validationSchema: categorySchema,
-    onSubmit: async (values, { resetForm, setSubmitting }) => {
-      setFeedback(null);
-      const trimmedName = values.name.trim();
-      const trimmedSlug = values.slug.trim();
-      const payload = {
-        name: trimmedName,
-        ...(isEdit && trimmedSlug ? { slug: trimmedSlug } : {}),
-      };
-
-      try {
-        if (isEdit && categoryId) {
-          const updated = await updateCategory({
-            categoryId,
-            payload,
-          }).unwrap();
-          setFeedback({
-            type: "success",
-            message: `Category "${updated.name}" updated.`,
-          });
-        } else {
-          const created = await createCategory(payload).unwrap();
-          resetForm();
-          setFeedback({
-            type: "success",
-            message: `Category "${created.name}" created.`,
-          });
-        }
-      } catch (err) {
-        setFeedback({
-          type: "error",
-          message: getRtkErrorMessage(err, "Failed to save category."),
-        });
-      } finally {
-        setSubmitting(false);
-      }
-    },
-  });
-
   if (!isSuperAdmin) {
     return (
       <div className="flex flex-col h-full">
@@ -124,19 +79,6 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
     );
   }
 
-  const nameError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "name",
-    formik.submitCount,
-  );
-  const slugError = getFieldError(
-    formik.touched,
-    formik.errors,
-    "slug",
-    formik.submitCount,
-  );
-
   const activeAlert =
     feedback ??
     (loadError
@@ -147,11 +89,66 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
       : null);
 
   return (
-    <form
-      onSubmit={formik.handleSubmit}
-      className="flex flex-col h-full"
-      noValidate
+    <Formik
+      enableReinitialize
+      initialValues={{
+        name: loadedCategory?.name ?? "",
+        slug: loadedCategory?.slug ?? "",
+      }}
+      validationSchema={categorySchema}
+      onSubmit={async (values, { resetForm, setSubmitting }) => {
+        setFeedback(null);
+        const trimmedName = values.name.trim();
+        const trimmedSlug = values.slug.trim();
+        const payload = {
+          name: trimmedName,
+          ...(isEdit && trimmedSlug ? { slug: trimmedSlug } : {}),
+        };
+
+        try {
+          if (isEdit && categoryId) {
+            const updated = await updateCategory({
+              categoryId,
+              payload,
+            }).unwrap();
+            setFeedback({
+              type: "success",
+              message: `Category "${updated.name}" updated.`,
+            });
+          } else {
+            const created = await createCategory(payload).unwrap();
+            resetForm();
+            setFeedback({
+              type: "success",
+              message: `Category "${created.name}" created.`,
+            });
+          }
+        } catch (err) {
+          setFeedback({
+            type: "error",
+            message: getRtkErrorMessage(err, "Failed to save category."),
+          });
+        } finally {
+          setSubmitting(false);
+        }
+      }}
     >
+      {(formik) => {
+        const nameError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "name",
+          formik.submitCount,
+        );
+        const slugError = getFieldError(
+          formik.touched,
+          formik.errors,
+          "slug",
+          formik.submitCount,
+        );
+
+        return (
+          <Form className="flex flex-col h-full" noValidate>
       <div className="px-7 pt-5 pb-3 border-b border-edge-divider">
         <Breadcrumb
           items={[
@@ -252,7 +249,10 @@ export function CategoryForm({ categoryId }: CategoryFormProps) {
           )}
         </Card>
       </div>
-    </form>
+          </Form>
+        );
+      }}
+    </Formik>
   );
 }
 
