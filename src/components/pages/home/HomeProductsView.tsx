@@ -1,0 +1,448 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Eye,
+  Package,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  PageHeader,
+  PaginationBar,
+  TextInput,
+} from "@/components/ui";
+import {
+  LISTING_LABELS,
+  STATUS_BADGE_VARIANT,
+  formatProductPricing,
+} from "@/lib/productDisplay";
+import { useListCategoriesQuery } from "@/store/api/categoriesApi";
+import { getRtkErrorMessage } from "@/store/api/errorUtils";
+import {
+  useGetProductByIdQuery,
+  useListProductsQuery,
+} from "@/store/api/productsApi";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  resetHomeFilters,
+  setHomePage,
+  setHomePageSize,
+  setHomeSearch,
+} from "@/store/slices/homeProductsSlice";
+import type { Product } from "@/types/api";
+
+function ProductQuickViewModal({
+  productId,
+  categoryName,
+  onClose,
+}: {
+  productId: string;
+  categoryName?: string;
+  onClose: () => void;
+}) {
+  const { data: product, isLoading, error } = useGetProductByIdQuery(productId);
+  const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
+
+  const primaryImage =
+    product?.images.find((img) => img.is_primary) ?? product?.images[0];
+  const displayImage = selectedImageUrl ?? primaryImage?.image_url ?? null;
+  const specEntries = Object.entries(product?.specifications ?? {});
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Product details"
+      className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <Card
+        variant="panel"
+        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            {categoryName && (
+              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-brand">
+                {categoryName}
+              </p>
+            )}
+            <h2 className="text-[19px] font-bold text-ink mt-0.5">
+              {product?.title ?? "Product Details"}
+            </h2>
+          </div>
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            onClick={onClose}
+            aria-label="Close product details"
+          >
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+
+        {isLoading ? (
+          <p className="text-[13.5px] text-ink-muted py-6">
+            Loading product details...
+          </p>
+        ) : error ? (
+          <Alert variant="error">
+            {getRtkErrorMessage(error, "Failed to load product details.")}
+          </Alert>
+        ) : product ? (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="space-y-2.5">
+                <div className="h-60 rounded-xl border border-edge bg-surface-muted overflow-hidden flex items-center justify-center">
+                  {displayImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={displayImage}
+                      alt={product.title}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Package className="w-10 h-10 text-ink-subtle" />
+                  )}
+                </div>
+
+                {product.images.length > 1 && (
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {product.images.map((img, idx) => (
+                      <button
+                        key={img.id}
+                        type="button"
+                        onClick={() => setSelectedImageUrl(img.image_url)}
+                        className={`w-14 h-14 rounded-lg border overflow-hidden shrink-0 cursor-pointer transition-colors ${
+                          displayImage === img.image_url
+                            ? "border-brand ring-2 ring-brand/20"
+                            : "border-edge hover:border-ink-muted"
+                        }`}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={img.image_url}
+                          alt={`${product.title} thumbnail ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="neutral">
+                    {LISTING_LABELS[product.listing_type]}
+                  </Badge>
+                  <Badge variant={product.stock > 0 ? "success" : "danger"}>
+                    {product.stock > 0
+                      ? `In Stock (${product.stock})`
+                      : "Out of Stock"}
+                  </Badge>
+                </div>
+
+                <p className="text-[20px] font-bold text-ink">
+                  {formatProductPricing(product)}
+                </p>
+
+                {product.min_bid_increment && (
+                  <p className="text-xs text-ink-muted">
+                    Minimum bid increment:{" "}
+                    <strong className="text-ink">
+                      {product.min_bid_increment}
+                    </strong>
+                  </p>
+                )}
+
+                <p className="text-[13.5px] text-ink-secondary leading-relaxed">
+                  {product.description}
+                </p>
+              </div>
+            </div>
+
+            {specEntries.length > 0 && (
+              <div className="border-t border-edge-subtle pt-4">
+                <h3 className="text-[13px] font-bold text-ink mb-2.5">
+                  Specifications
+                </h3>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[13px]">
+                  {specEntries.map(([key, val]) => (
+                    <div
+                      key={key}
+                      className="rounded-lg bg-surface-subtle border border-edge-subtle px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <dt className="text-ink-muted capitalize">{key}</dt>
+                      <dd className="font-semibold text-ink text-right">
+                        {String(val)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * Public e-commerce product grid rendered on `/`, driven by Redux sidebar filters and sort options.
+ */
+export function HomeProductsView() {
+  const router = useRouter();
+  const dispatch = useAppDispatch();
+  const user = useAppSelector((state) => state.auth.user);
+  const filters = useAppSelector((state) => state.homeProducts);
+  const canManageProducts = Boolean(user && user.role !== "BUYER");
+
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(filters.search);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [filters.search]);
+
+  const { data: categoriesData } = useListCategoriesQuery({
+    page: 1,
+    page_size: 100,
+  });
+
+  const { data, isLoading, isFetching, error } = useListProductsQuery({
+    ...filters,
+    search: debouncedSearch,
+    status: canManageProducts ? filters.status : "ACTIVE",
+  });
+
+  const categoryNamesById = new Map(
+    (categoriesData?.items ?? []).map((cat) => [cat.id, cat.name]),
+  );
+
+  const loading = isLoading || isFetching;
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="px-7 py-4 border-b border-edge-divider">
+        <div className="relative max-w-xl">
+          <Search
+            className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            strokeWidth={1.9}
+          />
+          <TextInput
+            type="text"
+            role="searchbox"
+            aria-label="Search products"
+            placeholder="Search products by title or keyword..."
+            value={filters.search}
+            onChange={(e) => dispatch(setHomeSearch(e.target.value))}
+            className="pl-10 pr-9"
+          />
+          {filters.search && (
+            <button
+              type="button"
+              onClick={() => dispatch(setHomeSearch(""))}
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="px-7 pt-4 pb-8 space-y-5">
+        <PageHeader
+          title="Explore Products"
+          subtitle={
+            data
+              ? `${data.total} ${data.total === 1 ? "product" : "products"} available`
+              : "Browse fixed-price and auction listings"
+          }
+          actions={
+            canManageProducts ? (
+              <Button
+                variant="primary"
+                onClick={() => router.push("/dashboard/products/new")}
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+              >
+                Create Product
+              </Button>
+            ) : undefined
+          }
+        />
+
+        {error && (
+          <Alert variant="error">
+            {getRtkErrorMessage(error, "Failed to load products.")}
+          </Alert>
+        )}
+
+        {loading && !data ? (
+          <Card className="p-10 text-center text-[13.5px] text-ink-muted">
+            Loading products...
+          </Card>
+        ) : !data || data.items.length === 0 ? (
+          <Card className="p-10 text-center space-y-3">
+            <p className="text-[13.5px] text-ink-muted">
+              No products matched your selected filters.
+            </p>
+            <div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => dispatch(resetHomeFilters())}
+                leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+              >
+                Reset Filters
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {data.items.map((product) => {
+                const primaryImage =
+                  product.images.find((img) => img.is_primary) ??
+                  product.images[0];
+                const categoryName = categoryNamesById.get(product.category_id);
+
+                return (
+                  <Card
+                    key={product.id}
+                    className="overflow-hidden flex flex-col justify-between hover:border-brand/40 transition-colors"
+                  >
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProduct(product)}
+                        className="relative w-full h-52 bg-surface-muted border-b border-edge flex items-center justify-center overflow-hidden cursor-pointer group"
+                      >
+                        {primaryImage ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={primaryImage.image_url}
+                            alt={product.title}
+                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
+                          />
+                        ) : (
+                          <Package className="w-10 h-10 text-ink-subtle" />
+                        )}
+                        <div className="absolute top-2.5 left-2.5">
+                          {canManageProducts ? (
+                            <Badge
+                              variant={STATUS_BADGE_VARIANT[product.status]}
+                              className="bg-surface/95"
+                            >
+                              {product.status}
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant={
+                                product.stock > 0 ? "success" : "danger"
+                              }
+                              className="bg-surface/95"
+                            >
+                              {product.stock > 0 ? "In Stock" : "Out of Stock"}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="absolute top-2.5 right-2.5">
+                          <Badge variant="neutral" className="bg-surface/95">
+                            {LISTING_LABELS[product.listing_type]}
+                          </Badge>
+                        </div>
+                      </button>
+
+                      <div className="p-4 space-y-1.5">
+                        {categoryName && (
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-brand">
+                            {categoryName}
+                          </p>
+                        )}
+                        <h3 className="text-[15.5px] font-bold text-ink line-clamp-1">
+                          {product.title}
+                        </h3>
+                        <p className="text-[12.5px] text-ink-muted line-clamp-2 min-h-[36px]">
+                          {product.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="px-4 py-3 border-t border-edge-subtle bg-surface-subtle/40 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-bold text-ink truncate">
+                          {formatProductPricing(product)}
+                        </p>
+                        <p className="text-[11.5px] text-ink-muted">
+                          Stock: {product.stock}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setSelectedProduct(product)}
+                          leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        >
+                          View
+                        </Button>
+                        {canManageProducts && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() =>
+                              router.push(`/dashboard/products/${product.id}`)
+                            }
+                            aria-label={`Edit ${product.title}`}
+                            title="Edit product"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+
+            <PaginationBar
+              page={data.page}
+              totalPages={data.total_pages}
+              total={data.total}
+              pageSize={filters.page_size}
+              loading={loading}
+              onPageChange={(nextPage) => dispatch(setHomePage(nextPage))}
+              onPageSizeChange={(nextSize) => dispatch(setHomePageSize(nextSize))}
+            />
+          </>
+        )}
+      </div>
+
+      {selectedProduct && (
+        <ProductQuickViewModal
+          productId={selectedProduct.id}
+          categoryName={categoryNamesById.get(selectedProduct.category_id)}
+          onClose={() => setSelectedProduct(null)}
+        />
+      )}
+    </div>
+  );
+}

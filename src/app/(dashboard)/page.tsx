@@ -1,6 +1,5 @@
-import { UsersView } from "@/components/pages/users/UsersView";
+import { HomeProductsView } from "@/components/pages/home/HomeProductsView";
 
 export default function HomePage() {
-  return <UsersView />;
+  return <HomeProductsView />;
 }
-
