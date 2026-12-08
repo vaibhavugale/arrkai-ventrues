@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Eye,
@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   X,
 } from "lucide-react";
 import {
@@ -28,17 +29,19 @@ import {
 import { useListCategoriesQuery } from "@/store/api/categoriesApi";
 import { getRtkErrorMessage } from "@/store/api/errorUtils";
 import {
+  useAiSearchProductsQuery,
   useGetProductByIdQuery,
   useListProductsQuery,
 } from "@/store/api/productsApi";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   resetHomeFilters,
+  setHomeDraftSearch,
   setHomePage,
   setHomePageSize,
   setHomeSearch,
 } from "@/store/slices/homeProductsSlice";
-import type { Product } from "@/types/api";
+import type { AISearchFilters, ListingType, Product } from "@/types/api";
 
 function ProductQuickViewModal({
   productId,
@@ -199,8 +202,23 @@ function ProductQuickViewModal({
   );
 }
 
+function buildAiFilterChips(aiFilters: AISearchFilters): string[] {
+  const chips: string[] = [];
+  if (aiFilters.category) chips.push(`Category: ${aiFilters.category}`);
+  if (aiFilters.listing_type) {
+    const label =
+      LISTING_LABELS[aiFilters.listing_type as ListingType] ??
+      aiFilters.listing_type;
+    chips.push(`Type: ${label}`);
+  }
+  if (aiFilters.min_price != null) chips.push(`Min: ${aiFilters.min_price}`);
+  if (aiFilters.max_price != null) chips.push(`Max: ${aiFilters.max_price}`);
+  if (aiFilters.sort_by) chips.push(`Sort: ${aiFilters.sort_by}`);
+  return chips;
+}
+
 /**
- * Public e-commerce product grid rendered on `/`, driven by Redux sidebar filters and sort options.
+ * Public e-commerce product grid rendered on `/`, using AI search for queries and Redux filters for browsing.
  */
 export function HomeProductsView() {
   const router = useRouter();
@@ -209,70 +227,110 @@ export function HomeProductsView() {
   const filters = useAppSelector((state) => state.homeProducts);
   const canManageProducts = Boolean(user && user.role !== "BUYER");
 
-  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(filters.search);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [filters.search]);
 
   const { data: categoriesData } = useListCategoriesQuery({
     page: 1,
     page_size: 100,
   });
 
-  const { data, isLoading, isFetching, error } = useListProductsQuery({
-    ...filters,
-    search: debouncedSearch,
-    status: canManageProducts ? filters.status : "ACTIVE",
-  });
+  const submittedSearch = filters.search.trim();
+  const isAiSearchActive = Boolean(submittedSearch);
+
+  const listQuery = useListProductsQuery(
+    {
+      page: filters.page,
+      page_size: filters.page_size,
+      category_id: filters.category_id,
+      listing_type: filters.listing_type,
+      sort_by: filters.sort_by,
+      search: "",
+      status: canManageProducts ? filters.status : "ACTIVE",
+    },
+    { skip: isAiSearchActive },
+  );
+
+  const aiQuery = useAiSearchProductsQuery(
+    {
+      query: submittedSearch,
+      page: filters.page,
+      page_size: filters.page_size,
+    },
+    { skip: !isAiSearchActive },
+  );
+
+  const data = isAiSearchActive ? aiQuery.data : listQuery.data;
+  const error = isAiSearchActive ? aiQuery.error : listQuery.error;
+  const loading = isAiSearchActive
+    ? aiQuery.isLoading || aiQuery.isFetching
+    : listQuery.isLoading || listQuery.isFetching;
+
+  const aiFilterChips =
+    isAiSearchActive && aiQuery.data
+      ? buildAiFilterChips(aiQuery.data.filters)
+      : [];
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    dispatch(setHomeSearch(filters.draftSearch));
+  };
 
   const categoryNamesById = new Map(
     (categoriesData?.items ?? []).map((cat) => [cat.id, cat.name]),
   );
 
-  const loading = isLoading || isFetching;
-
   return (
     <div className="flex flex-col h-full">
       <div className="px-7 py-4 border-b border-edge-divider">
-        <div className="relative max-w-xl">
-          <Search
-            className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            strokeWidth={1.9}
-          />
-          <TextInput
-            type="text"
-            role="searchbox"
-            aria-label="Search products"
-            placeholder="Search products by title or keyword..."
-            value={filters.search}
-            onChange={(e) => dispatch(setHomeSearch(e.target.value))}
-            className="pl-10 pr-9"
-          />
-          {filters.search && (
-            <button
-              type="button"
-              onClick={() => dispatch(setHomeSearch(""))}
-              aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        <form
+          onSubmit={handleSearchSubmit}
+          className="flex items-center gap-2 max-w-2xl"
+        >
+          <div className="relative flex-1">
+            <Search
+              className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              strokeWidth={1.9}
+            />
+            <TextInput
+              type="text"
+              role="searchbox"
+              aria-label="Search products with AI"
+              placeholder='Search products with AI (e.g. "gaming laptop under 1000")...'
+              value={filters.draftSearch}
+              onChange={(e) => dispatch(setHomeDraftSearch(e.target.value))}
+              className="pl-10 pr-9"
+            />
+            {filters.draftSearch && (
+              <button
+                type="button"
+                onClick={() => dispatch(setHomeSearch(""))}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isAiSearchActive && loading}
+            leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+          >
+            Search
+          </Button>
+        </form>
       </div>
 
       <div className="px-7 pt-4 pb-8 space-y-5">
         <PageHeader
           title="Explore Products"
           subtitle={
-            data
-              ? `${data.total} ${data.total === 1 ? "product" : "products"} available`
-              : "Browse fixed-price and auction listings"
+            isAiSearchActive && aiQuery.data
+              ? `${aiQuery.data.total} ${aiQuery.data.total === 1 ? "result" : "results"} for "${aiQuery.data.query}"`
+              : data
+                ? `${data.total} ${data.total === 1 ? "product" : "products"} available`
+                : "Browse fixed-price and auction listings"
           }
           actions={
             canManageProducts ? (
@@ -287,6 +345,26 @@ export function HomeProductsView() {
           }
         />
 
+        {isAiSearchActive && aiQuery.data && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-edge bg-surface-subtle/60 px-3.5 py-2 text-xs">
+            <Badge
+              variant={
+                aiQuery.data.search_mode === "semantic" ? "brand" : "neutral"
+              }
+            >
+              <Sparkles className="w-3 h-3 mr-1" />
+              {aiQuery.data.search_mode === "semantic"
+                ? "AI Semantic Search"
+                : "Keyword Fallback"}
+            </Badge>
+            {aiFilterChips.map((chip) => (
+              <Badge key={chip} variant="neutral">
+                {chip}
+              </Badge>
+            ))}
+          </div>
+        )}
+
         {error && (
           <Alert variant="error">
             {getRtkErrorMessage(error, "Failed to load products.")}
@@ -295,14 +373,28 @@ export function HomeProductsView() {
 
         {loading && !data ? (
           <Card className="p-10 text-center text-[13.5px] text-ink-muted">
-            Loading products...
+            {isAiSearchActive
+              ? "Searching products with AI..."
+              : "Loading products..."}
           </Card>
         ) : !data || data.items.length === 0 ? (
           <Card className="p-10 text-center space-y-3">
             <p className="text-[13.5px] text-ink-muted">
-              No products matched your selected filters.
+              {isAiSearchActive
+                ? `No products matched "${submittedSearch}".`
+                : "No products matched your selected filters."}
             </p>
-            <div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {isAiSearchActive && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => dispatch(setHomeSearch(""))}
+                  leftIcon={<X className="w-3.5 h-3.5" />}
+                >
+                  Clear Search
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 size="sm"
@@ -330,7 +422,7 @@ export function HomeProductsView() {
                     <div>
                       <button
                         type="button"
-                        onClick={() => setSelectedProduct(product)}
+                        onClick={() => router.push(`/products/${product.id}`)}
                         className="relative w-full h-52 bg-surface-muted border-b border-edge flex items-center justify-center overflow-hidden cursor-pointer group"
                       >
                         {primaryImage ? (
@@ -398,7 +490,7 @@ export function HomeProductsView() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => setSelectedProduct(product)}
+                          onClick={() => router.push(`/products/${product.id}`)}
                           leftIcon={<Eye className="w-3.5 h-3.5" />}
                         >
                           View

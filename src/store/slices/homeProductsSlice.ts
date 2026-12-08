@@ -3,6 +3,7 @@ import type { ListingType, ProductSortBy, ProductStatus } from "@/types/api";
 
 export interface HomeProductFiltersState {
   search: string;
+  draftSearch: string;
   category_id: string;
   listing_type: ListingType | "";
   status: ProductStatus | "";
@@ -13,6 +14,7 @@ export interface HomeProductFiltersState {
 
 const initialState: HomeProductFiltersState = {
   search: "",
+  draftSearch: "",
   category_id: "",
   listing_type: "",
   status: "",
@@ -25,8 +27,13 @@ const homeProductsSlice = createSlice({
   name: "homeProducts",
   initialState,
   reducers: {
+    setHomeDraftSearch(state, action: PayloadAction<string>) {
+      state.draftSearch = action.payload;
+    },
     setHomeSearch(state, action: PayloadAction<string>) {
-      state.search = action.payload;
+      const normalized = action.payload.trim();
+      state.search = normalized;
+      state.draftSearch = normalized;
       state.page = 1;
     },
     setHomeCategoryId(state, action: PayloadAction<string>) {
@@ -59,6 +66,7 @@ const homeProductsSlice = createSlice({
 });
 
 export const {
+  setHomeDraftSearch,
   setHomeSearch,
   setHomeCategoryId,
   setHomeListingType,
