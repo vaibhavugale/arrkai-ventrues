@@ -455,7 +455,13 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
                     name="listing_type"
                     options={LISTING_TYPE_OPTIONS}
                     value={formik.values.listing_type}
-                    onChange={formik.handleChange}
+                    onChange={(e) => {
+                      const nextType = e.target.value as ListingType;
+                      formik.handleChange(e);
+                      if (nextType !== "FIXED_PRICE") {
+                        void formik.setFieldValue("stock", "1");
+                      }
+                    }}
                     onBlur={formik.handleBlur}
                     hasError={Boolean(listingTypeError)}
                   />
@@ -484,9 +490,11 @@ export function ProductForm({ productId, onBack, onSaved }: ProductFormProps) {
                     id="product-stock"
                     name="stock"
                     type="number"
-                    min={0}
+                    min={isAuction ? 1 : 0}
                     step={1}
-                    value={formik.values.stock}
+                    value={isAuction ? "1" : formik.values.stock}
+                    disabled={isAuction}
+                    readOnly={isAuction}
                     onChange={formik.handleChange}
                     onBlur={formik.handleBlur}
                     hasError={Boolean(stockError)}
